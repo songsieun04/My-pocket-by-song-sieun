@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Dashboard, DashboardSkeleton } from "@/components/dashboard";
+import { ManualInput } from "@/components/manual-input";
 import { getDashboardData } from "@/lib/dashboard";
 
 export default function Home() {
@@ -12,6 +13,9 @@ export default function Home() {
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardSection />
       </Suspense>
+      <div className="mt-4">
+        <ManualInput />
+      </div>
     </main>
   );
 }

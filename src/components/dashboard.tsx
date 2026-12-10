@@ -182,6 +182,7 @@ function RecentTransactions({ items, data }: { items: Transaction[]; data: Dashb
                   {tx.category} · {relativeKstTime(tx.occurred_at, data.today)}
                   {tx.bank ? ` · ${tx.bank}` : ""}
                   {tx.is_fixed ? " · 고정비" : ""}
+                  {tx.parse_status === "needs_review" && <span className="text-amber-600 dark:text-amber-400"> · 확인 필요</span>}
                 </p>
               </div>
               <span

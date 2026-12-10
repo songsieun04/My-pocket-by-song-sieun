@@ -26,13 +26,18 @@ ai-budget-app/
 │   ├── app/
 │   │   ├── page.tsx               # 대시보드
 │   │   ├── manifest.ts            # PWA 매니페스트 (홈 화면에 추가)
-│   │   └── api/                   # (다음 단계)
+│   │   ├── actions.ts             # 수동 테스트 입력 (서버 액션)
+│   │   └── api/
 │   │       ├── webhook/transaction/route.ts   # 결제 알림 수신
-│   │       └── cron/morning-briefing/route.ts # 오전 8시 브리핑
-│   ├── components/dashboard.tsx   # 대시보드 카드 UI
+│   │       └── cron/morning-briefing/route.ts # 오전 8시 브리핑 (다음 단계)
+│   ├── components/
+│   │   ├── dashboard.tsx          # 대시보드 카드 UI
+│   │   └── manual-input.tsx       # 알림 수동 테스트 입력창
 │   ├── lib/
 │   │   ├── dashboard.ts           # 대시보드 데이터 조회 (env 없으면 데모 데이터)
 │   │   ├── format.ts              # 원화·KST 시간 표기
+│   │   ├── ingest.ts              # 알림 → 해석 → 중복 확인 → 저장
+│   │   ├── parse/                 # 알림 해석기 (Claude AI + 규칙 기반 대체)
 │   │   ├── budget.ts              # 일일 가용 예산 계산 (순수 함수)
 │   │   ├── budget.test.ts         # 계산 로직 테스트
 │   │   └── supabase/server.ts     # 서버 전용 Supabase 클라이언트
@@ -63,10 +68,32 @@ npm run dev
 **DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/0001_init.sql` 을 실행하고,
 원하면 `supabase/seed.sql` 로 예시 데이터를 넣습니다.
 
+## 결제 알림 웹훅
+
+```
+POST /api/webhook/transaction
+x-api-key: <WEBHOOK_SECRET>
+Content-Type: application/json
+
+{ "text": "[토스뱅크] 15,000원 결제 CU편의점", "app": "토스", "received_at": "(선택) ISO 시각", "dry_run": false }
+```
+
+`Content-Type: text/plain` 으로 알림 내용만 보내도 됩니다. 응답의 `status`:
+`saved`(저장) · `preview`(해석만/데모 모드) · `skipped`(결제 알림 아님) · `duplicate`(3분 내 같은 알림).
+
+- `ANTHROPIC_API_KEY` 가 있으면 Claude 로 해석하고, 금액이 원문에 실제로 있는지 다시 확인합니다.
+- 키가 없거나 AI 호출이 실패하면 규칙 기반 해석기로 저장하고 `확인 필요`로 표시합니다.
+
+```bash
+curl -X POST http://localhost:3000/api/webhook/transaction \
+  -H "x-api-key: $WEBHOOK_SECRET" -H "content-type: application/json" \
+  -d '{"text":"[토스뱅크] 15,000원 결제 CU편의점","dry_run":true}'
+```
+
 ## 로드맵
 
 - [x] Step 0. 프로젝트 세팅, 기술 스택, DB 스키마, 예산 계산 로직
 - [x] Step 1. 대시보드 UI + PWA (오늘 쓸 수 있는 돈 / 남은 예산 / 최근 결제)
-- [ ] Step 2. `/api/webhook/transaction` — 알림 텍스트 → AI 파싱 → 저장 (+ 수동 테스트 입력창)
+- [x] Step 2. `/api/webhook/transaction` — 알림 텍스트 → AI 파싱 → 저장 (+ 수동 테스트 입력창)
 - [ ] Step 3. `/api/cron/morning-briefing` — 오전 8시 AI 코칭 → 텔레그램 발송
 - [ ] Step 4. Vercel 배포 + 아이폰 단축어 / MacroDroid 연동
