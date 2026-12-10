@@ -24,11 +24,15 @@ ai-budget-app/
 │   └── seed.sql                   # 개발용 예시 데이터
 ├── src/
 │   ├── app/
-│   │   ├── page.tsx               # 대시보드 (다음 단계)
+│   │   ├── page.tsx               # 대시보드
+│   │   ├── manifest.ts            # PWA 매니페스트 (홈 화면에 추가)
 │   │   └── api/                   # (다음 단계)
 │   │       ├── webhook/transaction/route.ts   # 결제 알림 수신
 │   │       └── cron/morning-briefing/route.ts # 오전 8시 브리핑
+│   ├── components/dashboard.tsx   # 대시보드 카드 UI
 │   ├── lib/
+│   │   ├── dashboard.ts           # 대시보드 데이터 조회 (env 없으면 데모 데이터)
+│   │   ├── format.ts              # 원화·KST 시간 표기
 │   │   ├── budget.ts              # 일일 가용 예산 계산 (순수 함수)
 │   │   ├── budget.test.ts         # 계산 로직 테스트
 │   │   └── supabase/server.ts     # 서버 전용 Supabase 클라이언트
@@ -62,7 +66,7 @@ npm run dev
 ## 로드맵
 
 - [x] Step 0. 프로젝트 세팅, 기술 스택, DB 스키마, 예산 계산 로직
-- [ ] Step 1. 대시보드 UI + PWA (오늘 쓸 수 있는 돈 / 남은 예산 / 최근 결제)
+- [x] Step 1. 대시보드 UI + PWA (오늘 쓸 수 있는 돈 / 남은 예산 / 최근 결제)
 - [ ] Step 2. `/api/webhook/transaction` — 알림 텍스트 → AI 파싱 → 저장 (+ 수동 테스트 입력창)
 - [ ] Step 3. `/api/cron/morning-briefing` — 오전 8시 AI 코칭 → 텔레그램 발송
 - [ ] Step 4. Vercel 배포 + 아이폰 단축어 / MacroDroid 연동

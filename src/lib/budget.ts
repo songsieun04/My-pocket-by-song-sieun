@@ -39,6 +39,23 @@ export function formatKstDate(d: KstDate): string {
   return `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
 }
 
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000; // 한국은 서머타임 없음
+
+/** 해당 KST 날짜 00:00 의 실제 시각(UTC Date) — DB 조회 범위용 */
+export function kstStartOfDay(d: KstDate): Date {
+  return new Date(Date.UTC(d.year, d.month - 1, d.day) - KST_OFFSET_MS);
+}
+
+/** 해당 KST 월 1일 00:00 의 실제 시각 */
+export function kstStartOfMonth(d: KstDate): Date {
+  return kstStartOfDay({ ...d, day: 1 });
+}
+
+/** 다음 달 1일 00:00 (KST) — 월 범위의 끝(미포함) */
+export function kstStartOfNextMonth(d: KstDate): Date {
+  return new Date(Date.UTC(d.year, d.month, 1) - KST_OFFSET_MS);
+}
+
 export interface BudgetInput {
   totalBudget: number;
   savingsGoal: number;
