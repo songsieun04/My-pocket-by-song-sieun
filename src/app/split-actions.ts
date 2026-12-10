@@ -23,10 +23,11 @@ export async function applySplit(input: {
   if (!isSupabaseConfigured()) return { ok: false, error: "데모 모드에서는 저장할 수 없어요" };
 
   const db = getSupabaseAdmin();
-  const tx = await db.from("transactions").select("id, amount, direction").eq("id", input.transactionId).maybeSingle();
+  const tx = await db.from("transactions").select("id, amount, direction, cancelled_at").eq("id", input.transactionId).maybeSingle();
   if (tx.error) return { ok: false, error: "결제 내역을 불러오지 못했어요" };
   if (!tx.data) return { ok: false, error: "결제 내역을 찾을 수 없어요" };
   if (tx.data.direction !== "expense") return { ok: false, error: "지출 내역만 더치페이할 수 있어요" };
+  if (tx.data.cancelled_at) return { ok: false, error: "취소된 결제는 더치페이할 수 없어요" };
 
   let result;
   try {

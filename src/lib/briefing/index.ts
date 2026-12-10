@@ -58,6 +58,7 @@ async function loadData(today: KstDate): Promise<LoadedData | null> {
       .select("occurred_at, amount, my_share, merchant, category")
       .eq("direction", "expense")
       .eq("is_fixed", false)
+      .is("cancelled_at", null)
       .gte("occurred_at", new Date(from).toISOString()),
   ]);
   if (budgetRes.error) throw new Error(`예산 조회 실패: ${budgetRes.error.message}`);

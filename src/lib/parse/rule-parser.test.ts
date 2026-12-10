@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractAmounts, parseWithRules } from "./rule-parser.ts";
+import { cleanMerchant, extractAmounts, parseWithRules } from "./rule-parser.ts";
 
 // 실제 알림 형식은 앱 버전마다 다를 수 있음 — 실제 문구를 받으면 여기에 추가할 것
 test("토스뱅크 결제", () => {
@@ -42,10 +42,11 @@ test("송금은 이체 (변동 지출에서 제외)", () => {
   assert.equal(r.category, "이체");
 });
 
-test("결제 취소는 확인 필요로 표시", () => {
+test("결제 취소는 취소 알림으로 표시 (원래 결제를 찾아 취소 처리할 대상)", () => {
   const r = parseWithRules("[토스뱅크] 15,000원 결제 취소 CU편의점");
-  assert.equal(r.direction, "income");
-  assert.equal(r.parseStatus, "needs_review");
+  assert.equal(r.isCancellation, true);
+  assert.equal(r.amount, 15000);
+  assert.equal(r.merchant, "CU편의점");
 });
 
 test("금액 없는 광고/공지는 거래 아님", () => {
@@ -75,4 +76,60 @@ test("갤럭시 토스 체크카드 결제 — MacroDroid 가 보내는 제목/�
   assert.equal(r.amount, 12500);
   assert.equal(r.merchant, "스타벅스 강남역점");
   assert.equal(r.category, "카페/간식");
+});
+
+// ── 사용자 갤럭시 카카오뱅크 실제 알림 (MacroDroid: 앱 이름 / 제목 / 본문 순서) ──
+test("카카오뱅크 체크카드 결제: 카드 끝자리·'_0' 제거, 앱 이름으로 은행 판별", () => {
+  const r = parseWithRules("카카오뱅크\n카드 결제 4,300원\n체크카드(1300) | 카카오T일반택시_0");
+  assert.equal(r.amount, 4300);
+  assert.equal(r.direction, "expense");
+  assert.equal(r.isCancellation, false);
+  assert.equal(r.merchant, "카카오T일반택시");
+  assert.equal(r.category, "교통");
+  assert.equal(r.source, "kakaobank");
+  assert.equal(r.bank, "카카오뱅크");
+  assert.equal(r.parseStatus, "parsed");
+});
+
+test("카카오뱅크 결제 취소(가승인): 수입이 아니라 취소 알림", () => {
+  const r = parseWithRules("카카오뱅크\n카드 결제 취소 4,600원\n체크카드(1300) | 카카오T택시_가승인");
+  assert.equal(r.isCancellation, true);
+  assert.equal(r.amount, 4600);
+  assert.equal(r.merchant, "카카오T택시");
+});
+
+test("카카오뱅크 입금: 보낸 쪽이 상대방, '입출금통장' 의 '출금' 글자에 속지 않음", () => {
+  const r = parseWithRules("카카오뱅크\n입금 62,800원\n쿠팡 → 입출금통장(7393)");
+  assert.equal(r.direction, "income");
+  assert.equal(r.amount, 62800);
+  assert.equal(r.merchant, "쿠팡");
+  assert.equal(r.category, "수입");
+});
+
+test("카카오뱅크 출금: 받는 쪽이 가맹점", () => {
+  const r = parseWithRules("카카오뱅크\n출금 58,900원\n입출금통장(7393) → 쿠팡");
+  assert.equal(r.direction, "expense");
+  assert.equal(r.amount, 58900);
+  assert.equal(r.merchant, "쿠팡");
+  assert.equal(r.category, "쇼핑");
+});
+
+test("카카오뱅크 내 계좌끼리 이동(세이프박스)은 이체 → 지출 아님", () => {
+  const r = parseWithRules("카카오뱅크\n출금 100,000원\n입출금통장(7393) → 세이프박스");
+  assert.equal(r.direction, "transfer");
+  assert.equal(r.category, "이체");
+});
+
+test("앱 이름 없이 와도 금액·가맹점은 해석", () => {
+  const r = parseWithRules("카드 결제 4,300원\n체크카드(1300) | 카카오T일반택시_0");
+  assert.equal(r.amount, 4300);
+  assert.equal(r.merchant, "카카오T일반택시");
+  assert.equal(r.source, "other");
+});
+
+test("가맹점 이름 다듬기", () => {
+  assert.equal(cleanMerchant("카카오T일반택시_0"), "카카오T일반택시");
+  assert.equal(cleanMerchant("카카오T택시_가승인"), "카카오T택시");
+  assert.equal(cleanMerchant("체크카드(1300)"), "체크카드");
+  assert.equal(cleanMerchant("  "), null);
 });

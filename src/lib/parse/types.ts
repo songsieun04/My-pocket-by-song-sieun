@@ -5,6 +5,8 @@ export interface ParsedNotification {
   /** 결제/입금/이체 알림이 맞는지 (광고·공지·인증번호 등은 false) */
   isTransaction: boolean;
   direction: TransactionDirection;
+  /** 결제 취소·환불 알림이면 true → 새로 저장하지 않고 원래 결제를 찾아 취소 처리 */
+  isCancellation: boolean;
   amount: number;
   merchant: string | null;
   bank: string | null;

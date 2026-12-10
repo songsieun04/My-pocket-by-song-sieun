@@ -54,6 +54,7 @@ export async function getDashboardData(now: Date): Promise<DashboardData> {
       .select("occurred_at, amount, category, my_share")
       .eq("direction", "expense")
       .eq("is_fixed", false)
+      .is("cancelled_at", null)
       .gte("occurred_at", kstStartOfMonth(today).toISOString())
       .lt("occurred_at", kstStartOfNextMonth(today).toISOString()),
     db.from("transactions").select("*").order("occurred_at", { ascending: false }).limit(10),
@@ -159,6 +160,8 @@ export function demoData(today: KstDate): RawData {
       parse_status: "parsed",
       split_people: null,
       my_share: null,
+      cancelled_at: null,
+      cancel_raw_text: null,
       created_at: at(daysAgo, h, m),
     }))
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));

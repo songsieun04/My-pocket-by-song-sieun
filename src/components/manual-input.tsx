@@ -5,9 +5,9 @@ import { submitManualNotification, type ManualIngestState } from "@/app/actions"
 import { won } from "@/lib/format";
 
 const EXAMPLES = [
-  "[토스뱅크] 15,000원 결제 CU편의점",
-  "카카오뱅크 [출금] 12,500원 스타벅스 잔액 1,234,567원",
-  "토스뱅크 체크카드 | 23,000원 결제 | 배달의민족",
+  "[토스] 체크카드 결제\n토스뱅크 체크카드\n12,500원 결제 | 스타벅스",
+  "카카오뱅크\n카드 결제 4,300원\n체크카드(1300) | 카카오T일반택시_0",
+  "카카오뱅크\n출금 58,900원\n입출금통장(7393) → 쿠팡",
 ];
 
 const DIRECTION_LABEL = { expense: "지출", income: "입금", transfer: "이체" } as const;
@@ -91,6 +91,7 @@ function ResultView({ state }: { state: ManualIngestState }) {
     preview: result.status === "preview" && result.reason === "demo-mode" ? "👀 데모 모드라 저장하지 않았어요" : "👀 해석 결과 (저장 안 함)",
     skipped: "⏭️ 결제 알림이 아니라서 건너뛰었어요",
     duplicate: "♻️ 방금 들어온 알림과 같아서 저장하지 않았어요",
+    cancelled: `↩️ 원래 결제(${result.status === "cancelled" ? (result.cancelled.merchant ?? "가맹점 미상") : ""})를 취소 처리했어요`,
   }[result.status];
 
   return (
@@ -104,7 +105,7 @@ function ResultView({ state }: { state: ManualIngestState }) {
           <dd>{p.merchant ?? "—"}</dd>
           <dt className="text-zinc-500 dark:text-zinc-400">구분</dt>
           <dd>
-            {DIRECTION_LABEL[p.direction]} · {p.category}
+            {p.isCancellation ? "결제 취소" : DIRECTION_LABEL[p.direction]} · {p.category}
           </dd>
           <dt className="text-zinc-500 dark:text-zinc-400">은행</dt>
           <dd>{p.bank ?? "—"}</dd>

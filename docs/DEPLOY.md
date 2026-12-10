@@ -33,7 +33,8 @@ Vercel 은 GitHub 저장소에서 코드를 가져와 배포합니다. 먼저 `M
 2. 왼쪽 메뉴 **SQL Editor** → New query → 아래 파일 내용을 **순서대로** 붙여넣고 Run
    1. `supabase/migrations/0001_init.sql`
    2. `supabase/migrations/0002_dutch_pay.sql`
-   3. (선택) `supabase/seed.sql` — 12월 예산 200만 원 + 예시 결제 3건.
+   3. `supabase/migrations/0003_cancellation.sql` — 결제 취소·환불 처리
+   4. (선택) `supabase/seed.sql` — 12월 예산 200만 원 + 예시 결제 3건.
       **실제로 쓸 거면** 실행 전에 금액을 내 예산으로 바꾸고, 예시 결제(`insert into public.transactions ...` 부분)는 지우세요.
 3. **Project Settings → API** (⚠️ 메뉴 이름은 "API Keys" 일 수 있음) 에서 두 값을 복사
    - Project URL → `SUPABASE_URL`
@@ -182,13 +183,14 @@ where b.month = '2027-01-01';
 - 헤더(Header) 추가: 이름 `x-api-key`, 값 = `WEBHOOK_SECRET` 값
 - 본문(Body / Content):
   - 콘텐츠 유형: **text/plain** (JSON 이 아니라 일반 텍스트로! 알림에 따옴표가 있어도 깨지지 않음)
-  - 내용: 알림 **제목** 과 **본문** 매직 텍스트를 한 줄씩 넣기
+  - 내용: **앱 이름**, 알림 **제목**, **본문** 매직 텍스트를 한 줄씩 넣기
     ```
+    [not_app_name]
     [not_title]
     [notification]
     ```
-    ⚠️ 매직 텍스트 이름은 직접 타이핑하지 말고, 입력칸 옆 **…(매직 텍스트) 버튼 → 알림 제목 / 알림 텍스트** 를 골라서 넣으세요. 버전마다 이름이 다를 수 있어요.
-    제목에 "토스뱅크"처럼 은행 이름이 들어 있는 경우가 많아서, 제목까지 보내야 해석이 정확해요.
+    ⚠️ 매직 텍스트 이름은 직접 타이핑하지 말고, 입력칸 옆 **…(매직 텍스트) 버튼 → 알림 앱 이름 / 알림 제목 / 알림 텍스트** 를 골라서 넣으세요. 버전마다 이름이 다를 수 있어요.
+    **앱 이름 줄이 꼭 필요해요.** 카카오뱅크 알림은 본문에 "카카오뱅크"가 안 들어가서("카드 결제 4,300원 / 체크카드(1300) | 카카오T일반택시_0"), 앱 이름이 없으면 어느 은행인지 모릅니다.
 
 **③ 조건 (Constraints)**: 없음
 

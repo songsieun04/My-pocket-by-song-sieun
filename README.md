@@ -22,6 +22,7 @@ ai-budget-app/
 ├── supabase/
 │   ├── migrations/0001_init.sql   # DB 스키마 (테이블·뷰·RLS)
 │   ├── migrations/0002_dutch_pay.sql # 더치페이 컬럼
+│   ├── migrations/0003_cancellation.sql # 결제 취소·환불 처리
 │   └── seed.sql                   # 개발용 예시 데이터
 ├── vercel.json                    # 크론: 매일 08:00 KST
 ├── src/
@@ -73,7 +74,7 @@ npm test                     # 예산 계산 테스트
 npm run dev
 ```
 
-**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/` 의 SQL 을 번호 순서대로(0001 → 0002) 실행하고,
+**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/` 의 SQL 을 번호 순서대로(0001 → 0002 → 0003) 실행하고,
 원하면 `supabase/seed.sql` 로 예시 데이터를 넣습니다.
 
 ## 결제 알림 웹훅
@@ -97,6 +98,19 @@ curl -X POST http://localhost:3000/api/webhook/transaction \
   -H "x-api-key: $WEBHOOK_SECRET" -H "content-type: application/json" \
   -d '{"text":"[토스뱅크] 15,000원 결제 CU편의점","dry_run":true}'
 ```
+
+### 지원하는 알림 형식 · 결제 취소
+
+| 은행 | 예시 | 처리 |
+|---|---|---|
+| 토스 | `토스뱅크 체크카드 12,500원 결제 \| 스타벅스` | 지출 |
+| 카카오뱅크 | `카드 결제 4,300원 / 체크카드(1300) \| 카카오T일반택시_0` | 지출 (`_0`·`(1300)` 제거) |
+| 카카오뱅크 | `출금 58,900원 / 입출금통장(7393) → 쿠팡` | 지출 (화살표 오른쪽 = 가맹점) |
+| 카카오뱅크 | `입금 62,800원 / 쿠팡 → 입출금통장(7393)` | 같은 금액·가맹점 결제가 있으면 **환불**(원 결제 취소), 없으면 수입 |
+| 카카오뱅크 | `카드 결제 취소 4,600원 / … \| 카카오T택시_가승인` | 30일 안 같은 금액 결제를 찾아 **취소 처리** |
+| 공통 | `입출금통장 → 세이프박스` | 내 계좌끼리 이동 = 이체 (지출 아님) |
+
+취소된 결제는 목록에 `취소됨` 으로 남고 지출 합계·브리핑에서 빠집니다.
 
 ## 로그인
 

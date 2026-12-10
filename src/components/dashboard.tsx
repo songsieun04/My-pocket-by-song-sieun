@@ -183,11 +183,17 @@ function RecentTransactions({ items, data }: { items: Transaction[]; data: Dashb
                   {tx.category} · {relativeKstTime(tx.occurred_at, data.today)}
                   {tx.bank ? ` · ${tx.bank}` : ""}
                   {tx.is_fixed ? " · 고정비" : ""}
-                  {tx.parse_status === "needs_review" && <span className="text-amber-600 dark:text-amber-400"> · 확인 필요</span>}
+                  {tx.cancelled_at ? (
+                    <span className="text-rose-600 dark:text-rose-400"> · 취소됨</span>
+                  ) : (
+                    tx.parse_status === "needs_review" && <span className="text-amber-600 dark:text-amber-400"> · 확인 필요</span>
+                  )}
                 </p>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                {tx.my_share != null ? (
+                {tx.cancelled_at ? (
+                  <span className="font-semibold tabular-nums text-zinc-400 line-through">−{won(tx.amount)}</span>
+                ) : tx.my_share != null ? (
                   <span className="text-right leading-tight">
                     <span className="block font-semibold tabular-nums">−{won(tx.my_share)}</span>
                     <span className="block text-[11px] text-zinc-400 line-through tabular-nums">{won(tx.amount)}</span>
@@ -200,7 +206,7 @@ function RecentTransactions({ items, data }: { items: Transaction[]; data: Dashb
                     {won(tx.amount)}
                   </span>
                 )}
-                {tx.direction === "expense" && (
+                {tx.direction === "expense" && !tx.cancelled_at && (
                   <SplitButton
                     isDemo={data.isDemo}
                     target={{

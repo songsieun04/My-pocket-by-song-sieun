@@ -30,11 +30,49 @@ export function detectBank(text: string): string | null {
   return BANK_NAMES.find((b) => compact.includes(b)) ?? null;
 }
 
-export function detectDirection(text: string): { direction: TransactionDirection; cancelled: boolean } {
-  if (/취소|환불/.test(text)) return { direction: "income", cancelled: true };
-  if (/입금|받았|들어왔/.test(text)) return { direction: "income", cancelled: false };
-  if (/이체|송금|보냈/.test(text) && !/결제|승인/.test(text)) return { direction: "transfer", cancelled: false };
-  return { direction: "expense", cancelled: false };
+/** 내 계좌 표기: "입출금통장(7393)", "세이프박스", "저금통" 등 */
+const OWN_ACCOUNT = /(입출금통장|세이프박스|저금통|비상금|모임통장|적금|예금|[가-힣A-Za-z]*통장)\s*(\(\d+\))?/;
+
+/** "쿠팡 → 입출금통장(7393)" 같은 화살표 줄을 보내는 쪽/받는 쪽으로 나눔 */
+export function splitArrow(text: string): { from: string; to: string } | null {
+  for (const line of text.split("\n")) {
+    const m = line.split(/\s*(?:→|->|⇒)\s*/);
+    if (m.length === 2 && m[0].trim() && m[1].trim()) return { from: m[0].trim(), to: m[1].trim() };
+  }
+  return null;
+}
+
+export function isOwnAccount(name: string): boolean {
+  return OWN_ACCOUNT.test(name) && name.replace(OWN_ACCOUNT, "").trim() === "";
+}
+
+export interface DirectionInfo {
+  direction: TransactionDirection;
+  /** 결제 취소·환불 알림 (원래 결제를 찾아서 취소 처리) */
+  isCancellation: boolean;
+  /** 화살표 형식일 때 상대방 (입금: 보낸 쪽, 출금: 받는 쪽) */
+  counterparty: string | null;
+}
+
+export function detectDirection(text: string): DirectionInfo {
+  // "입출금통장" 안의 '출금' 글자에 속지 않도록 계좌 표기를 지우고 판단
+  const t = text.replace(new RegExp(OWN_ACCOUNT.source, "g"), " ");
+  const arrow = splitArrow(text);
+
+  if (/취소|환불/.test(t)) {
+    return { direction: "expense", isCancellation: true, counterparty: arrow ? arrow.from : null };
+  }
+  if (arrow) {
+    const fromOwn = isOwnAccount(arrow.from);
+    const toOwn = isOwnAccount(arrow.to);
+    if (fromOwn && toOwn) return { direction: "transfer", isCancellation: false, counterparty: arrow.to };
+    if (toOwn || /입금/.test(t)) return { direction: "income", isCancellation: false, counterparty: arrow.from };
+    // 내 통장 → 상대방: 가맹점인지 사람인지는 글자만으로 알 수 없어 지출로 봄 (AI 가 이체로 판단할 수 있음)
+    return { direction: "expense", isCancellation: false, counterparty: arrow.to };
+  }
+  if (/입금|받았|들어왔/.test(t)) return { direction: "income", isCancellation: false, counterparty: null };
+  if (/이체|송금|보냈/.test(t) && !/결제|승인/.test(t)) return { direction: "transfer", isCancellation: false, counterparty: null };
+  return { direction: "expense", isCancellation: false, counterparty: null };
 }
 
 const CATEGORY_KEYWORDS: [Category, RegExp][] = [
@@ -57,11 +95,24 @@ export function guessCategory(text: string, direction: TransactionDirection): Ca
   return "기타";
 }
 
+/** 가맹점 이름 다듬기: "카카오T일반택시_0" → "카카오T일반택시", "카카오T택시_가승인" → "카카오T택시" */
+export function cleanMerchant(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const s = raw
+    .replace(/\(\d{2,6}\)/g, " ") // (1300) 카드·계좌 끝자리
+    .replace(/[_\s]*가승인$/, "")
+    .replace(/_\d+$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length >= 1 && s.length <= 40 ? s : null;
+}
+
 /** 알림에서 금액·은행·키워드 등을 지우고 남는 부분을 가맹점으로 추정 */
 const NOISE = [
   NON_PAYMENT_AMOUNT,
   AMOUNT,
   /\[[^\]]*\]/g, // [토스뱅크]
+  /\(\d{2,6}\)/g, // (1300)
   /\d{1,2}[/.-]\d{1,2}(\s+\d{1,2}:\d{2})?/g, // 12/09 14:32
   /\d{1,2}:\d{2}/g,
   /\S*님[,]?/g,
@@ -69,23 +120,31 @@ const NOISE = [
   /결제(?:가)?(?:\s*완료)?(?:됐어요|되었습니다|했어요)?|승인|출금|입금|사용|이체|송금|취소/g,
   /[|·,:()]/g,
 ];
-export function guessMerchant(text: string): string | null {
+
+export function guessMerchant(text: string, counterparty: string | null = null): string | null {
+  if (counterparty) return cleanMerchant(counterparty);
+  // "… | 가맹점" 형식이면 마지막 '|' 뒤가 가맹점
+  const pipeLine = text.split("\n").find((l) => l.includes("|"));
+  if (pipeLine) {
+    const last = pipeLine.split("|").pop()!.trim();
+    if (last && extractAmounts(last).length === 0) return cleanMerchant(last);
+  }
   let s = text;
   for (const re of NOISE) s = s.replace(re, " ");
-  const candidate = s.replace(/\s+/g, " ").trim();
-  return candidate.length >= 1 && candidate.length <= 40 ? candidate : null;
+  return cleanMerchant(s);
 }
 
 export function parseWithRules(text: string, appHint?: string | null): ParsedNotification {
   const amounts = extractAmounts(text);
-  const { direction, cancelled } = detectDirection(text);
-  const merchant = guessMerchant(text);
+  const { direction, isCancellation, counterparty } = detectDirection(text);
+  const merchant = guessMerchant(text, counterparty);
   const base = {
     direction,
-    bank: detectBank(text),
+    isCancellation,
+    bank: detectBank(`${appHint ?? ""} ${text}`),
     source: detectSource(text, appHint),
     merchant,
-    category: guessCategory(text, direction),
+    category: guessCategory(merchant ?? text, direction),
     parser: "rule" as const,
   };
 
@@ -94,8 +153,7 @@ export function parseWithRules(text: string, appHint?: string | null): ParsedNot
   }
 
   const notes: string[] = [];
-  if (cancelled) notes.push("결제 취소/환불 알림 — 확인 필요");
-  if (!merchant && direction === "expense") notes.push("가맹점을 찾지 못함");
+  if (!merchant && direction === "expense" && !isCancellation) notes.push("가맹점을 찾지 못함");
 
   return {
     ...base,

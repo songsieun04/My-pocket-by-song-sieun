@@ -47,6 +47,9 @@ export interface Transaction {
   split_people: number | null;
   /** 더치페이 후 내 몫 — 있으면 지출 계산에 amount 대신 사용 */
   my_share: number | null;
+  /** 결제 취소·환불 처리된 시각 (null = 정상) — 취소된 결제는 지출에서 제외 */
+  cancelled_at: string | null;
+  cancel_raw_text: string | null;
   created_at: string;
 }
 

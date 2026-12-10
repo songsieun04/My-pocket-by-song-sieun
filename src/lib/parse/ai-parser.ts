@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { CATEGORIES } from "@/types/db";
+import { cleanMerchant } from "./rule-parser";
 import type { ParsedNotification } from "./types";
 
 const ParsedSchema = z.object({
@@ -11,8 +12,8 @@ const ParsedSchema = z.object({
     .describe("실제 돈이 오간 결제/입금/이체 알림이면 true. 광고, 혜택 안내, 인증번호, 잔액 알림만 있는 경우는 false"),
   direction: z
     .enum(["expense", "income", "transfer"])
-    .describe("expense=결제/출금/카드승인, income=입금/결제취소/환불, transfer=다른 사람이나 내 다른 계좌로 송금·이체"),
-  is_cancellation: z.boolean().describe("결제 취소나 환불 알림이면 true"),
+    .describe("expense=결제/출금/카드승인 (취소 알림이면 취소된 원래 거래의 방향), income=입금, transfer=다른 사람에게 송금 또는 내 계좌끼리 이동"),
+  is_cancellation: z.boolean().describe("결제 취소·환불·가승인 취소 알림이면 true"),
   amount: z.number().int().describe("거래 금액(원). 잔액·누적·포인트 금액이 아니라 이번 거래 금액. 거래가 아니면 0"),
   merchant: z.string().nullable().describe("가맹점 또는 상대방 이름. 지점명은 유지 (예: '스타벅스 강남점'). 알 수 없으면 null"),
   bank: z.string().nullable().describe("알림에 표시된 은행/카드/페이 이름 (예: '토스뱅크', '카카오뱅크'). 없으면 null"),
@@ -22,6 +23,13 @@ const ParsedSchema = z.object({
 const SYSTEM_PROMPT = `너는 한국 은행·카드 앱(토스, 카카오뱅크 등)의 푸시 알림 문장을 가계부 데이터로 바꾸는 파서야.
 알림 원문만 보고 판단하고, 원문에 없는 정보는 지어내지 마.
 금액은 반드시 원문에 적힌 이번 거래 금액이어야 해. "잔액", "누적", "포인트" 뒤의 금액은 거래 금액이 아니야.
+알림은 보통 "앱 이름 / 제목 / 본문" 순서로 줄바꿈되어 와. 예) 카카오뱅크:
+- "카드 결제 4,300원 / 체크카드(1300) | 카카오T일반택시_0" → 지출, 가맹점은 '|' 뒤
+- "카드 결제 취소 4,600원 / 체크카드(1300) | 카카오T택시_가승인" → is_cancellation=true (택시 가승인 취소)
+- "입금 62,800원 / 쿠팡 → 입출금통장(7393)" → 입금, 상대방은 화살표 왼쪽(보낸 쪽)
+- "출금 58,900원 / 입출금통장(7393) → 쿠팡" → 지출, 상대방은 화살표 오른쪽(받는 쪽)
+'입출금통장(1234)', '세이프박스', '저금통' 등은 내 계좌야. 내 계좌끼리 이동은 transfer. 사람 이름으로 보내는 출금도 transfer.
+가맹점 이름 끝의 '_0', '_가승인', 카드 끝자리 '(1300)' 은 빼고 적어.
 카테고리 기준: 배달앱(배민, 요기요, 쿠팡이츠)=배달, 커피·디저트·베이커리=카페/간식, 편의점·대형마트·다이소=편의점/마트,
 일반 음식점=식비, 택시·대중교통·주유=교통, 온라인쇼핑·의류·화장품=쇼핑, 영화·공연·게임·도서=문화/여가,
 병원·약국·운동=의료/건강, 월세·관리비·통신요금=주거/통신, 정기결제(OTT·음악·멤버십)=구독. 애매하면 기타.`;
@@ -67,19 +75,16 @@ export async function parseWithAi(text: string, appHint?: string | null): Promis
   const out = response.parsed_output;
   if (!out) throw new AiParseError("AI 응답을 해석하지 못함");
 
-  const notes: string[] = [];
-  if (out.is_cancellation) notes.push("결제 취소/환불 알림 — 확인 필요");
-
   return {
     isTransaction: out.is_transaction && out.amount > 0,
     direction: out.direction,
+    isCancellation: out.is_cancellation,
     amount: out.amount,
-    merchant: out.merchant,
+    merchant: cleanMerchant(out.merchant),
     bank: out.bank,
     source: "other", // 호출하는 쪽에서 원문/앱 이름으로 판별
     category: out.category,
-    parseStatus: notes.length ? "needs_review" : "parsed",
+    parseStatus: "parsed",
     parser: "ai",
-    note: notes.join(", ") || undefined,
   };
 }
