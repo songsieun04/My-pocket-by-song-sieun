@@ -135,6 +135,7 @@ export function demoData(today: KstDate): RawData {
   };
   const samples: [number, number, number, string, string, number, Category][] = [
     [0, 12, 20, "toss", "김밥천국", 8500, "식비"],
+    [0, 9, 40, "kakaobank", "카카오T택시", 4600, "교통"],
     [0, 8, 40, "kakaobank", "스타벅스", 6500, "카페/간식"],
     [1, 20, 45, "toss", "배달의민족", 23000, "배달"],
     [1, 13, 5, "kakaobank", "GS25", 4200, "편의점/마트"],
@@ -158,9 +159,10 @@ export function demoData(today: KstDate): RawData {
       raw_text: null,
       raw_hash: null,
       parse_status: "parsed",
-      split_people: null,
-      my_share: null,
-      cancelled_at: null,
+      // 데모: 택시 가승인은 취소된 결제, 배달은 3명 더치페이 예시
+      split_people: merchant === "배달의민족" ? 3 : null,
+      my_share: merchant === "배달의민족" ? 7_700 : null,
+      cancelled_at: merchant === "카카오T택시" ? at(daysAgo, h, m + 8) : null,
       cancel_raw_text: null,
       created_at: at(daysAgo, h, m),
     }))
@@ -169,7 +171,7 @@ export function demoData(today: KstDate): RawData {
   // 이번 달 초~4일 전까지의 지출은 하루 평균 3.8만 원 정도로 가정
   const earlierDays = Math.max(0, today.day - 5);
   const monthTx: MonthTx[] = [
-    ...recent,
+    ...recent.filter((t) => !t.cancelled_at),
     ...(earlierDays > 0
       ? [{ occurred_at: kstStartOfMonth(today).toISOString(), amount: earlierDays * 38_000, category: "식비" as Category, my_share: null }]
       : []),
