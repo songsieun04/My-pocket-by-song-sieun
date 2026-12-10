@@ -57,3 +57,22 @@ test("금액 추출: 쉼표 없는 금액, 여러 금액", () => {
   assert.deepEqual(extractAmounts("4500원 결제, 누적 50,000원"), [4500]);
   assert.deepEqual(extractAmounts("1,000원 결제 2,000원"), [1000, 2000]);
 });
+
+// ── 사용자 갤럭시 알림 샘플 (금액은 가려져 있어 임의 값으로 대체) ──
+test("갤럭시 토스 체크카드 결제 — 한 줄로 복사된 형태", () => {
+  const r = parseWithRules("[토스] 체크카드 결제 토스뱅크 체크카드 12,500원 결제 | 스타벅스");
+  assert.equal(r.amount, 12500);
+  assert.equal(r.direction, "expense");
+  assert.equal(r.source, "toss");
+  assert.equal(r.bank, "토스뱅크");
+  assert.equal(r.merchant, "스타벅스");
+  assert.equal(r.category, "카페/간식");
+  assert.equal(r.parseStatus, "parsed");
+});
+
+test("갤럭시 토스 체크카드 결제 — MacroDroid 가 보내는 제목/본문 줄바꿈 형태", () => {
+  const r = parseWithRules("[토스] 체크카드 결제\n토스뱅크 체크카드\n12,500원 결제 | 스타벅스 강남역점");
+  assert.equal(r.amount, 12500);
+  assert.equal(r.merchant, "스타벅스 강남역점");
+  assert.equal(r.category, "카페/간식");
+});
