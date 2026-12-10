@@ -112,6 +112,7 @@ where b.month = '2027-01-01';
    | `TELEGRAM_CHAT_ID` | 2-2 | 권장 |
    | `ANTHROPIC_PARSE_MODEL` | `claude-haiku-5-5` | 선택 (기본값 같음) |
    | `ANTHROPIC_COACH_MODEL` | `claude-sonnet-5-5` | 선택 (기본값 같음) |
+   | `OWNER_NAMES` | 내 이름 (알림에 뜨는 그대로, 여러 개면 쉼표) | 권장 — 없으면 내 다른 계좌에서 옮긴 돈이 **수입**으로 잡힘 |
 
 5. **Deploy** → 1~2분 뒤 `https://<프로젝트명>.vercel.app` 주소가 나옵니다. 이 주소를 "내 도메인" 이라고 부를게요.
 

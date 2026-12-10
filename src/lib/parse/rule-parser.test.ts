@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanMerchant, extractAmounts, parseWithRules } from "./rule-parser.ts";
+import { applySelfTransfer, cleanMerchant, extractAmounts, parseOwnerNames, parseWithRules } from "./rule-parser.ts";
 
 // 실제 알림 형식은 앱 버전마다 다를 수 있음 — 실제 문구를 받으면 여기에 추가할 것
 test("토스뱅크 결제", () => {
@@ -132,4 +132,39 @@ test("가맹점 이름 다듬기", () => {
   assert.equal(cleanMerchant("카카오T택시_가승인"), "카카오T택시");
   assert.equal(cleanMerchant("체크카드(1300)"), "체크카드");
   assert.equal(cleanMerchant("  "), null);
+});
+
+// 실제 토스 알림 (이름은 가명)
+const TOSS_DEPOSIT = "토스\n212,800원 입금\n김토스 → 내 토스뱅크 통장";
+
+test("토스 입금: '내 토스뱅크 통장' 은 내 계좌, 보낸 사람이 상대방", () => {
+  const r = parseWithRules(TOSS_DEPOSIT, "토스");
+  assert.equal(r.isTransaction, true);
+  assert.equal(r.amount, 212800);
+  assert.equal(r.direction, "income");
+  assert.equal(r.merchant, "김토스");
+  assert.equal(r.category, "수입");
+  assert.equal(r.source, "toss");
+});
+
+test("토스 입금: 보낸 사람이 나(OWNER_NAMES)면 수입이 아니라 이체", () => {
+  const names = parseOwnerNames(" 김토스 , Kim Toss ");
+  assert.deepEqual(names, ["김토스", "Kim Toss"]);
+  const r = applySelfTransfer(parseWithRules(TOSS_DEPOSIT, "토스"), names);
+  assert.equal(r.direction, "transfer");
+  assert.equal(r.category, "이체");
+  // 다른 사람이 보낸 돈은 그대로 수입
+  assert.equal(applySelfTransfer(parseWithRules(TOSS_DEPOSIT, "토스"), ["박친구"]).direction, "income");
+  assert.equal(applySelfTransfer(parseWithRules(TOSS_DEPOSIT, "토스"), []).direction, "income");
+});
+
+test("토스 광고 알림은 금액이 있어도 거래 아님", () => {
+  const ad = "토스\n노후준비 방법(토스뱅크)\n(광고) 돈을 한 번만 넣어도 10년간 확정 이율 4.4%받아요. (삼성생명 굴려받는 연금보험,세전,연복리)\n\n* 알림 끄기는 토스뱅크 설정에서";
+  assert.equal(parseWithRules(ad, "토스").isTransaction, false);
+  assert.equal(parseWithRules("토스\n(광고) 지금 받으면 5,000원 적립", "토스").isTransaction, false);
+});
+
+test("토스 걸음 수 알림은 거래 아님", () => {
+  assert.equal(parseWithRules("토스\n0 걸음\n", "토스").isTransaction, false);
+  assert.equal(parseWithRules("토스\n8,432 걸음\n오늘 포인트 받기", "토스").isTransaction, false);
 });

@@ -43,7 +43,32 @@ export function splitArrow(text: string): { from: string; to: string } | null {
 }
 
 export function isOwnAccount(name: string): boolean {
+  // 토스: "내 토스뱅크 통장" 처럼 '내 ' 로 시작하면 내 계좌
+  if (/^내\s/.test(name.trim())) return true;
   return OWN_ACCOUNT.test(name) && name.replace(OWN_ACCOUNT, "").trim() === "";
+}
+
+/** "(광고)" 표시가 붙은 홍보 알림 — 금액이 있어도 거래가 아님 */
+export function isAdvertisement(text: string): boolean {
+  return /\(광고\)|\[광고\]|^\s*광고\s*[:|]/m.test(text);
+}
+
+const normalizeName = (s: string) => s.replace(/[\s*·]/g, "").toLowerCase();
+
+/**
+ * 보낸/받은 사람이 '나'(OWNER_NAMES)면 다른 은행에서 내 계좌로 옮긴 돈 → 이체.
+ * 예) "송OO → 내 토스뱅크 통장" 은 수입이 아니라 내 돈 이동.
+ */
+export function applySelfTransfer(parsed: ParsedNotification, ownerNames: string[]): ParsedNotification {
+  if (!parsed.isTransaction || parsed.isCancellation || !parsed.merchant || parsed.direction === "transfer") return parsed;
+  const m = normalizeName(parsed.merchant);
+  if (!ownerNames.some((n) => n.trim() && normalizeName(n) === m)) return parsed;
+  return { ...parsed, direction: "transfer", category: "이체", note: [parsed.note, "본인 명의 계좌 간 이동"].filter(Boolean).join(", ") };
+}
+
+/** 환경변수 OWNER_NAMES="홍길동,Hong Gildong" → ["홍길동", "Hong Gildong"] */
+export function parseOwnerNames(raw: string | undefined): string[] {
+  return (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
 export interface DirectionInfo {
@@ -135,6 +160,13 @@ export function guessMerchant(text: string, counterparty: string | null = null):
 }
 
 export function parseWithRules(text: string, appHint?: string | null): ParsedNotification {
+  if (isAdvertisement(text)) {
+    return {
+      isTransaction: false, direction: "expense", isCancellation: false, amount: 0, merchant: null,
+      bank: detectBank(`${appHint ?? ""} ${text}`), source: detectSource(text, appHint), category: "기타",
+      parseStatus: "parsed", parser: "rule", note: "광고 알림",
+    };
+  }
   const amounts = extractAmounts(text);
   const { direction, isCancellation, counterparty } = detectDirection(text);
   const merchant = guessMerchant(text, counterparty);
