@@ -59,10 +59,15 @@ const normalizeName = (s: string) => s.replace(/[\s*·]/g, "").toLowerCase();
  * 보낸/받은 사람이 '나'(OWNER_NAMES)면 다른 은행에서 내 계좌로 옮긴 돈 → 이체.
  * 예) "송OO → 내 토스뱅크 통장" 은 수입이 아니라 내 돈 이동.
  */
+export function isOwnerName(name: string | null | undefined, ownerNames: string[]): boolean {
+  if (!name) return false;
+  const m = normalizeName(name);
+  return Boolean(m) && ownerNames.some((n) => n.trim() && normalizeName(n) === m);
+}
+
 export function applySelfTransfer(parsed: ParsedNotification, ownerNames: string[]): ParsedNotification {
   if (!parsed.isTransaction || parsed.isCancellation || !parsed.merchant || parsed.direction === "transfer") return parsed;
-  const m = normalizeName(parsed.merchant);
-  if (!ownerNames.some((n) => n.trim() && normalizeName(n) === m)) return parsed;
+  if (!isOwnerName(parsed.merchant, ownerNames)) return parsed;
   return { ...parsed, direction: "transfer", category: "이체", note: [parsed.note, "본인 명의 계좌 간 이동"].filter(Boolean).join(", ") };
 }
 

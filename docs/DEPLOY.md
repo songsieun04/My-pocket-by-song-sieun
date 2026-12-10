@@ -112,6 +112,7 @@ where b.month = '2027-01-01';
    | `TELEGRAM_CHAT_ID` | 2-2 | 권장 |
    | `ANTHROPIC_PARSE_MODEL` | `claude-haiku-5-5` | 선택 (기본값 같음) |
    | `ANTHROPIC_COACH_MODEL` | `claude-sonnet-5-5` | 선택 (기본값 같음) |
+   | `ANTHROPIC_CHAT_MODEL` | `claude-opus-5-5` | 선택 (AI 비서용, 기본값 같음) |
    | `OWNER_NAMES` | 내 이름 (알림에 뜨는 그대로, 여러 개면 쉼표) | 권장 — 없으면 내 다른 계좌에서 옮긴 돈이 **수입**으로 잡힘 |
 
 5. **Deploy** → 1~2분 뒤 `https://<프로젝트명>.vercel.app` 주소가 나옵니다. 이 주소를 "내 도메인" 이라고 부를게요.
@@ -217,6 +218,8 @@ where b.month = '2027-01-01';
 | MacroDroid 로그에 401 | 헤더 이름 `x-api-key` 철자, 값과 `WEBHOOK_SECRET` 이 정확히 같은지 (앞뒤 공백) |
 | 알림이 가끔 안 들어옴 | 배터리 최적화 해제 (6-1 의 3번), MacroDroid 알림 접근 권한 |
 | 같은 결제가 두 번 저장됨 | 같은 문구가 3분 안에 오면 자동으로 막아요. 그래도 생기면 알림 문구를 보내주세요 |
+| AI 비서가 "AI 키를 넣으면…" 이라고만 함 | `ANTHROPIC_API_KEY` 누락 → 넣고 **Redeploy** |
+| 파일 올리기가 "너무 커요" | 4MB 넘는 PDF → 기간을 나눠서 내려받기. 사진은 자동으로 줄여서 보냄 |
 | 해석기가 계속 "규칙 기반" | `ANTHROPIC_API_KEY` 누락, 또는 Anthropic 콘솔 잔액 부족 |
 | 텔레그램이 안 옴 | 봇에게 먼저 메시지를 보냈는지, `TELEGRAM_CHAT_ID` 숫자 확인. Vercel → Logs 에서 `[cron]` 오류 확인 |
 | 8시 정각에 안 옴 | 무료 플랜은 1시간 안에서 실행될 수 있음 (3단계 참고) |
