@@ -2,6 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { runMorningBriefing } from "@/lib/briefing";
 
+// AI 코칭(최대 45초 + 재시도)을 기다릴 수 있도록 최대 실행 시간 60초
+export const maxDuration = 60;
+
 /**
  * 매일 08:00 KST 아침 브리핑 (Vercel Cron → vercel.json 참고)
  *

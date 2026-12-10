@@ -136,4 +136,4 @@ curl -H "authorization: Bearer $CRON_SECRET" "https://내도메인/api/cron/morn
 - [x] Step 2. `/api/webhook/transaction` — 알림 텍스트 → AI 파싱 → 저장 (+ 수동 테스트 입력창)
 - [x] 로그인 (비밀번호 1개, 30일 유지)
 - [x] Step 3. `/api/cron/morning-briefing` — 오전 8시 AI 코칭 → 텔레그램 발송
-- [ ] Step 4. Vercel 배포 + 아이폰 단축어 / MacroDroid 연동
+- [ ] Step 4. Vercel 배포 + 갤럭시 MacroDroid 연동 → **[배포 가이드](docs/DEPLOY.md)**

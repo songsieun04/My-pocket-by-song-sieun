@@ -2,6 +2,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { IngestInputError, ingestNotification } from "@/lib/ingest";
 
+// AI 알림 해석(최대 20초 + 재시도 1회)을 기다릴 수 있도록
+export const maxDuration = 60;
+
 /**
  * 스마트폰 자동화(iOS 단축어 / MacroDroid)가 결제 알림을 보내는 웹훅.
  *

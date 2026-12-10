@@ -6,6 +6,9 @@ import { requireSession } from "@/lib/auth/server";
 import { getDashboardData } from "@/lib/dashboard";
 import { logout } from "./login/actions";
 
+// 이 페이지의 서버 액션(수동 테스트의 AI 해석 등) 최대 실행 시간
+export const maxDuration = 60;
+
 export default function Home() {
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
