@@ -43,6 +43,10 @@ export interface Transaction {
   raw_text: string | null;
   raw_hash: string | null;
   parse_status: ParseStatus;
+  /** 더치페이 인원수 (안 했으면 null) */
+  split_people: number | null;
+  /** 더치페이 후 내 몫 — 있으면 지출 계산에 amount 대신 사용 */
+  my_share: number | null;
   created_at: string;
 }
 

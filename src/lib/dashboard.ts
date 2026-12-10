@@ -10,6 +10,7 @@ import {
   type BudgetResult,
   type KstDate,
 } from "@/lib/budget";
+import { effectiveAmount } from "@/lib/split";
 import type { Budget, Category, Transaction } from "@/types/db";
 
 export interface CategoryTotal {
@@ -32,7 +33,7 @@ export type DashboardData =
       recent: Transaction[];
     };
 
-type MonthTx = Pick<Transaction, "occurred_at" | "amount" | "category">;
+type MonthTx = Pick<Transaction, "occurred_at" | "amount" | "category" | "my_share">;
 
 /** DB 연결 정보가 없으면 데모 데이터로 화면을 보여줍니다 (개발/미리보기용) */
 export function isSupabaseConfigured(): boolean {
@@ -50,7 +51,7 @@ export async function getDashboardData(now: Date): Promise<DashboardData> {
     db.from("budgets").select("*, fixed_expenses(amount)").eq("month", monthKey).maybeSingle(),
     db
       .from("transactions")
-      .select("occurred_at, amount, category")
+      .select("occurred_at, amount, category, my_share")
       .eq("direction", "expense")
       .eq("is_fixed", false)
       .gte("occurred_at", kstStartOfMonth(today).toISOString())
@@ -75,7 +76,7 @@ export async function getDashboardData(now: Date): Promise<DashboardData> {
   );
 }
 
-interface RawData {
+export interface RawData {
   budget: Budget | null;
   fixedTotal: number;
   monthTx: MonthTx[];
@@ -91,9 +92,10 @@ function buildDashboard(today: KstDate, raw: RawData, isDemo: boolean): Dashboar
   const byCategory = new Map<Category, number>();
 
   for (const tx of raw.monthTx) {
-    if (new Date(tx.occurred_at).getTime() >= todayStart) spentToday += tx.amount;
-    else spentBeforeToday += tx.amount;
-    byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + tx.amount);
+    const amount = effectiveAmount(tx); // 더치페이 했으면 내 몫만
+    if (new Date(tx.occurred_at).getTime() >= todayStart) spentToday += amount;
+    else spentBeforeToday += amount;
+    byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + amount);
   }
 
   const result = calculateDailyBudget({
@@ -124,7 +126,7 @@ function buildDashboard(today: KstDate, raw: RawData, isDemo: boolean): Dashboar
 // ---------------------------------------------------------------------------
 // 데모 데이터: .env.local 이 없을 때 화면 확인용
 // ---------------------------------------------------------------------------
-function demoData(today: KstDate): RawData {
+export function demoData(today: KstDate): RawData {
   const at = (daysAgo: number, hour: number, minute = 0) => {
     const d = new Date(kstStartOfDay(today).getTime() - daysAgo * 86_400_000);
     d.setUTCHours(d.getUTCHours() + hour, minute);
@@ -155,6 +157,8 @@ function demoData(today: KstDate): RawData {
       raw_text: null,
       raw_hash: null,
       parse_status: "parsed",
+      split_people: null,
+      my_share: null,
       created_at: at(daysAgo, h, m),
     }))
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
@@ -164,7 +168,7 @@ function demoData(today: KstDate): RawData {
   const monthTx: MonthTx[] = [
     ...recent,
     ...(earlierDays > 0
-      ? [{ occurred_at: kstStartOfMonth(today).toISOString(), amount: earlierDays * 38_000, category: "식비" as Category }]
+      ? [{ occurred_at: kstStartOfMonth(today).toISOString(), amount: earlierDays * 38_000, category: "식비" as Category, my_share: null }]
       : []),
   ];
 

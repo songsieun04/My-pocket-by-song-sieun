@@ -21,7 +21,9 @@
 ai-budget-app/
 ├── supabase/
 │   ├── migrations/0001_init.sql   # DB 스키마 (테이블·뷰·RLS)
+│   ├── migrations/0002_dutch_pay.sql # 더치페이 컬럼
 │   └── seed.sql                   # 개발용 예시 데이터
+├── vercel.json                    # 크론: 매일 08:00 KST
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx               # 대시보드
@@ -29,15 +31,21 @@ ai-budget-app/
 │   │   ├── actions.ts             # 수동 테스트 입력 (서버 액션)
 │   │   └── api/
 │   │       ├── webhook/transaction/route.ts   # 결제 알림 수신
-│   │       └── cron/morning-briefing/route.ts # 오전 8시 브리핑 (다음 단계)
+│   │       └── cron/morning-briefing/route.ts # 오전 8시 브리핑
+│   │   ├── login/                 # 비밀번호 로그인 화면
+│   │   └── split-actions.ts       # 더치페이 저장/해제
 │   ├── components/
 │   │   ├── dashboard.tsx          # 대시보드 카드 UI
-│   │   └── manual-input.tsx       # 알림 수동 테스트 입력창
+│   │   ├── manual-input.tsx       # 알림 수동 테스트 입력창
+│   │   └── split-sheet.tsx        # 더치페이 계산·공유 시트
 │   ├── lib/
 │   │   ├── dashboard.ts           # 대시보드 데이터 조회 (env 없으면 데모 데이터)
 │   │   ├── format.ts              # 원화·KST 시간 표기
 │   │   ├── ingest.ts              # 알림 → 해석 → 중복 확인 → 저장
 │   │   ├── parse/                 # 알림 해석기 (Claude AI + 규칙 기반 대체)
+│   │   ├── briefing/              # 아침 브리핑 (통계·AI 코칭·텔레그램)
+│   │   ├── split.ts               # 더치페이 계산·정산 문구
+│   │   ├── auth/                  # 로그인 세션
 │   │   ├── budget.ts              # 일일 가용 예산 계산 (순수 함수)
 │   │   ├── budget.test.ts         # 계산 로직 테스트
 │   │   └── supabase/server.ts     # 서버 전용 Supabase 클라이언트
@@ -65,7 +73,7 @@ npm test                     # 예산 계산 테스트
 npm run dev
 ```
 
-**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/0001_init.sql` 을 실행하고,
+**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/` 의 SQL 을 번호 순서대로(0001 → 0002) 실행하고,
 원하면 `supabase/seed.sql` 로 예시 데이터를 넣습니다.
 
 ## 결제 알림 웹훅
@@ -90,10 +98,42 @@ curl -X POST http://localhost:3000/api/webhook/transaction \
   -d '{"text":"[토스뱅크] 15,000원 결제 CU편의점","dry_run":true}'
 ```
 
+## 로그인
+
+`APP_PASSWORD`(비밀번호)와 `SESSION_SECRET`(32자 이상 무작위 값)을 설정하면 대시보드는 로그인해야 볼 수 있어요.
+- 로그인 쿠키는 30일 유지, 자바스크립트로 읽을 수 없고(httpOnly) 배포 환경에선 HTTPS 전용
+- 비밀번호를 바꾸면 모든 기기에서 자동 로그아웃
+- 웹훅/크론 API 는 로그인 대신 각자의 비밀키(`WEBHOOK_SECRET`, `CRON_SECRET`)로 보호
+- 로컬 개발에서 두 값을 비워두면 로그인 없이 열림. **배포 환경에서 비어 있으면 아무도 못 들어감** (안전한 쪽으로 실패)
+
+## 아침 8시 브리핑
+
+`vercel.json` 의 크론이 매일 23:00 UTC(= 08:00 KST)에 `/api/cron/morning-briefing` 을 호출합니다.
+숫자(오늘 한도·남은 예산·어제 지출·7일 패턴)는 코드가 계산하고, Claude 는 그 숫자로 코칭 문장과 미션만 씁니다.
+AI 가 실패해도 기본 코칭으로 브리핑은 꼭 보내고, 같은 날 두 번 보내지 않습니다.
+
+수동 실행 (메시지만 미리보기):
+```bash
+curl -H "authorization: Bearer $CRON_SECRET" "https://내도메인/api/cron/morning-briefing?dry_run=1"
+```
+`?force=1` 은 오늘 이미 보냈어도 다시 보냅니다.
+
+**텔레그램 설정:** @BotFather 에게 `/newbot` → 토큰을 `TELEGRAM_BOT_TOKEN` 에 → 만든 봇에게 아무 메시지나 보낸 뒤
+브라우저로 `https://api.telegram.org/bot<토큰>/getUpdates` 를 열어 `chat.id` 값을 `TELEGRAM_CHAT_ID` 에.
+
+## 더치페이
+
+최근 결제 내역의 **[더치페이]** 버튼 → 인원수(나 포함), 올림 단위(안 함/10원/100원), 필요하면 내 부담 금액 직접 입력.
+- 친구 1인당 금액은 올림, 올림으로 생긴 차액만큼 내 몫이 줄어듭니다 (예: 10,000원 3명, 100원 올림 → 친구 3,400원 × 2, 내 몫 3,200원)
+- **[내 지출에 반영]** 하면 전체 금액 대신 내 몫만 오늘 한도·남은 예산·아침 브리핑에 계산됩니다
+- **[카톡/메시지로 보내기]** 는 폰의 공유 시트(카카오톡·문자 등)를 열고, 지원하지 않는 브라우저에선 문자 앱으로 연결합니다
+- 계좌번호는 서버에 저장하지 않고 이 폰 브라우저에만 저장됩니다
+
 ## 로드맵
 
 - [x] Step 0. 프로젝트 세팅, 기술 스택, DB 스키마, 예산 계산 로직
 - [x] Step 1. 대시보드 UI + PWA (오늘 쓸 수 있는 돈 / 남은 예산 / 최근 결제)
 - [x] Step 2. `/api/webhook/transaction` — 알림 텍스트 → AI 파싱 → 저장 (+ 수동 테스트 입력창)
-- [ ] Step 3. `/api/cron/morning-briefing` — 오전 8시 AI 코칭 → 텔레그램 발송
+- [x] 로그인 (비밀번호 1개, 30일 유지)
+- [x] Step 3. `/api/cron/morning-briefing` — 오전 8시 AI 코칭 → 텔레그램 발송
 - [ ] Step 4. Vercel 배포 + 아이폰 단축어 / MacroDroid 연동

@@ -1,5 +1,6 @@
 import type { DashboardData } from "@/lib/dashboard";
-import { kstDateLabel, relativeKstTime, won } from "@/lib/format";
+import { kstDateLabel, relativeKstDay, relativeKstTime, won, wonCompact } from "@/lib/format";
+import { SplitButton } from "./split-sheet";
 import type { Category, Transaction } from "@/types/db";
 
 // ---------------------------------------------------------------------------
@@ -123,9 +124,9 @@ function MonthCard({ data }: { data: Extract<DashboardData, { status: "ok" }> })
       </div>
 
       <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
-        <Stat label="월 예산" value={won(budget.total_budget)} />
-        <Stat label="고정비" value={won(fixedTotal)} />
-        <Stat label="저축 목표" value={won(budget.savings_goal)} />
+        <Stat label="월 예산" value={wonCompact(budget.total_budget)} />
+        <Stat label="고정비" value={wonCompact(fixedTotal)} />
+        <Stat label="저축 목표" value={wonCompact(budget.savings_goal)} />
       </dl>
     </Card>
   );
@@ -135,7 +136,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-zinc-50 px-2 py-3 dark:bg-zinc-800/60">
       <dt className="text-[11px] text-zinc-500 dark:text-zinc-400">{label}</dt>
-      <dd className="mt-0.5 text-sm font-semibold tabular-nums">{value}</dd>
+      <dd className="mt-0.5 text-sm font-semibold whitespace-nowrap tabular-nums">{value}</dd>
     </div>
   );
 }
@@ -185,12 +186,34 @@ function RecentTransactions({ items, data }: { items: Transaction[]; data: Dashb
                   {tx.parse_status === "needs_review" && <span className="text-amber-600 dark:text-amber-400"> · 확인 필요</span>}
                 </p>
               </div>
-              <span
-                className={`shrink-0 font-semibold tabular-nums ${tx.direction === "income" ? "text-emerald-600 dark:text-emerald-400" : ""}`}
-              >
-                {tx.direction === "income" ? "+" : "−"}
-                {won(tx.amount)}
-              </span>
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                {tx.my_share != null ? (
+                  <span className="text-right leading-tight">
+                    <span className="block font-semibold tabular-nums">−{won(tx.my_share)}</span>
+                    <span className="block text-[11px] text-zinc-400 line-through tabular-nums">{won(tx.amount)}</span>
+                  </span>
+                ) : (
+                  <span
+                    className={`font-semibold tabular-nums ${tx.direction === "income" ? "text-emerald-600 dark:text-emerald-400" : ""}`}
+                  >
+                    {tx.direction === "income" ? "+" : "−"}
+                    {won(tx.amount)}
+                  </span>
+                )}
+                {tx.direction === "expense" && (
+                  <SplitButton
+                    isDemo={data.isDemo}
+                    target={{
+                      id: tx.id,
+                      amount: tx.amount,
+                      merchant: tx.merchant,
+                      dayLabel: relativeKstDay(tx.occurred_at, data.today),
+                      splitPeople: tx.split_people,
+                      myShare: tx.my_share,
+                    }}
+                  />
+                )}
+              </div>
             </li>
           ))}
         </ul>
