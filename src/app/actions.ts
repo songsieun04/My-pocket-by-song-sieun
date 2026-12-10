@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { requireSession } from "@/lib/auth/server";
 import { IngestInputError, ingestNotification, type IngestResult } from "@/lib/ingest";
 
 export type ManualIngestState =
@@ -13,6 +14,7 @@ export async function submitManualNotification(
   _prev: ManualIngestState,
   formData: FormData,
 ): Promise<ManualIngestState> {
+  await requireSession();
   const text = String(formData.get("text") ?? "");
   const dryRun = formData.get("dryRun") === "on";
 
