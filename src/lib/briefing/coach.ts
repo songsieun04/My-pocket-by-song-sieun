@@ -66,18 +66,28 @@ function toPromptData(stats: BriefingStats) {
 }
 
 export async function generateCoaching(stats: BriefingStats): Promise<{ coaching: Coaching; model: string }> {
+  return requestCoaching(`오늘 아침 브리핑용 데이터야:\n${JSON.stringify(toPromptData(stats), null, 2)}`);
+}
+
+const PLAN_RULES = `이 사용자는 월 예산 대신 "나눠모으기" 계획을 써: 생활비를 택시비·저녁비·커피비 같은 칸으로 나누고, 정해진 날(spendDates)에만 칸별 하루 한도만큼 써. 나머지 날은 무지출 날이야.
+- 덜 쓰거나 더 쓴 돈은 그 칸의 다음 사용일 한도로 이월돼. todayLimit 은 이월이 반영된 오늘 한도야.
+- 오늘이 무지출 날(isSpendDay=false)이면 무지출을 응원하고, 다음 사용일을 짚어줘. 무지출 날에 쓴 돈(noSpendDaySpending)이 있으면 분명히 짚어줘.
+- 칸 밖 지출(unassigned)은 계획에 없던 돈이니 주의를 줘.
+- 할 일(todos)이 오늘이거나 지났으면 미션으로 챙겨줘.`;
+
+/** 나눠모으기 계획 기준 코칭 */
+export async function generatePlanCoaching(data: unknown): Promise<{ coaching: Coaching; model: string }> {
+  return requestCoaching(`오늘 아침 브리핑용 데이터야 (나눠모으기 계획):\n${JSON.stringify(data, null, 2)}`, PLAN_RULES);
+}
+
+async function requestCoaching(userContent: string, extraRules?: string): Promise<{ coaching: Coaching; model: string }> {
   const model = process.env.ANTHROPIC_COACH_MODEL || "claude-sonnet-5-5";
 
   const response = await getClient().beta.messages.parse({
     model,
     max_tokens: 8000,
-    system: SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: `오늘 아침 브리핑용 데이터야:\n${JSON.stringify(toPromptData(stats), null, 2)}`,
-      },
-    ],
+    system: extraRules ? `${SYSTEM_PROMPT}\n\n${extraRules}` : SYSTEM_PROMPT,
+    messages: [{ role: "user", content: userContent }],
     output_config: {
       effort: "medium",
       format: betaZodOutputFormat(CoachingSchema),

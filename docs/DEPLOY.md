@@ -34,6 +34,7 @@ Vercel 은 GitHub 저장소에서 코드를 가져와 배포합니다. 먼저 `M
    1. `supabase/migrations/0001_init.sql`
    2. `supabase/migrations/0002_dutch_pay.sql`
    3. `supabase/migrations/0003_cancellation.sql` — 결제 취소·환불 처리
+   4. `supabase/migrations/0004_spending_plan.sql` — 나눠모으기 생활비 계획·계좌 현황·할 일
    4. (선택) `supabase/seed.sql` — 12월 예산 200만 원 + 예시 결제 3건.
       **실제로 쓸 거면** 실행 전에 금액을 내 예산으로 바꾸고, 예시 결제(`insert into public.transactions ...` 부분)는 지우세요.
 3. **Project Settings → API** (⚠️ 메뉴 이름은 "API Keys" 일 수 있음) 에서 두 값을 복사

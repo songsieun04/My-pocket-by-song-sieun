@@ -76,8 +76,10 @@ export function buildAssistantContext(input: {
   budget: BudgetSnapshot | null;
   transactions: AssistantTx[];
   isDemo?: boolean;
+  /** 나눠모으기 계획·계좌·할 일 요약 (있으면 월 예산보다 우선) */
+  moneyBoard?: string | null;
 }): string {
-  const { now, budget, isDemo } = input;
+  const { now, budget, isDemo, moneyBoard } = input;
   const today = toKstDate(now);
   const nowParts = kstParts(now.toISOString());
   const txs = [...input.transactions].sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
@@ -88,8 +90,12 @@ export function buildAssistantContext(input: {
   lines.push(`# 기준 날짜`, `${nowParts.key} (${nowParts.weekday}) (한국 시간)`);
   if (isDemo) lines.push(`※ 데모 모드: 아래는 화면 확인용 예시 데이터예요 (실제 결제 아님).`);
 
-  lines.push(``, `# 이번 달(${today.month}월) 예산`);
-  if (budget) {
+  if (moneyBoard) lines.push(``, moneyBoard);
+
+  lines.push(``, `# 이번 달(${today.month}월) 월 예산`);
+  if (moneyBoard && !budget) {
+    lines.push(`- 월 예산 대신 위의 나눠모으기 계획으로 관리해요`);
+  } else if (budget) {
     lines.push(
       `- 월 예산 ${won(budget.totalBudget)} / 저축 목표 ${won(budget.savingsGoal)} / 고정비 ${won(budget.fixedTotal)}`,
       `- 변동 예산(쓸 수 있는 돈 전체) ${won(budget.variableBudget)}`,

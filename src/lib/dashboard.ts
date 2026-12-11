@@ -11,6 +11,7 @@ import {
   type KstDate,
 } from "@/lib/budget";
 import { effectiveAmount } from "@/lib/split";
+import { demoMoneyBoard, loadMoneyBoard, type MoneyBoard } from "@/lib/plan-data";
 import type { Budget, Category, Transaction } from "@/types/db";
 
 export interface CategoryTotal {
@@ -19,9 +20,10 @@ export interface CategoryTotal {
 }
 
 export type DashboardData =
-  | { status: "no-budget"; today: KstDate; isDemo: boolean; recent: Transaction[] }
+  | { status: "no-budget"; today: KstDate; isDemo: boolean; recent: Transaction[]; board: MoneyBoard }
   | {
       status: "ok";
+      board: MoneyBoard;
       today: KstDate;
       isDemo: boolean;
       budget: Budget;
@@ -42,7 +44,10 @@ export function isSupabaseConfigured(): boolean {
 
 export async function getDashboardData(now: Date): Promise<DashboardData> {
   const today = toKstDate(now);
-  if (!isSupabaseConfigured()) return buildDashboard(today, demoData(today), true);
+  if (!isSupabaseConfigured()) {
+    const demo = demoData(today);
+    return buildDashboard(today, demo, true, demoMoneyBoard(today, demo.recent));
+  }
 
   const db = getSupabaseAdmin();
   const monthKey = formatKstDate({ ...today, day: 1 });
@@ -65,15 +70,18 @@ export async function getDashboardData(now: Date): Promise<DashboardData> {
   }
 
   const budgetRow = budgetRes.data as (Budget & { fixed_expenses: { amount: number }[] }) | null;
+  const recent = (recentRes.data ?? []) as Transaction[];
+  const board = await loadMoneyBoard(today, recent);
   return buildDashboard(
     today,
     {
       budget: budgetRow,
       fixedTotal: budgetRow?.fixed_expenses.reduce((s, f) => s + f.amount, 0) ?? 0,
       monthTx: (monthTxRes.data ?? []) as MonthTx[],
-      recent: (recentRes.data ?? []) as Transaction[],
+      recent,
     },
     false,
+    board,
   );
 }
 
@@ -84,8 +92,8 @@ export interface RawData {
   recent: Transaction[];
 }
 
-function buildDashboard(today: KstDate, raw: RawData, isDemo: boolean): DashboardData {
-  if (!raw.budget) return { status: "no-budget", today, isDemo, recent: raw.recent };
+function buildDashboard(today: KstDate, raw: RawData, isDemo: boolean, board: MoneyBoard): DashboardData {
+  if (!raw.budget) return { status: "no-budget", today, isDemo, recent: raw.recent, board };
 
   const todayStart = kstStartOfDay(today).getTime();
   let spentToday = 0;
@@ -110,6 +118,7 @@ function buildDashboard(today: KstDate, raw: RawData, isDemo: boolean): Dashboar
 
   return {
     status: "ok",
+    board,
     today,
     isDemo,
     budget: raw.budget,
@@ -164,6 +173,8 @@ export function demoData(today: KstDate): RawData {
       my_share: merchant === "배달의민족" ? 7_700 : null,
       cancelled_at: merchant === "카카오T택시" ? at(daysAgo, h, m + 8) : null,
       cancel_raw_text: null,
+      envelope_id: null,
+      envelope_manual: false,
       created_at: at(daysAgo, h, m),
     }))
     .sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));

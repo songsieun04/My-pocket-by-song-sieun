@@ -23,6 +23,7 @@ ai-budget-app/
 │   ├── migrations/0001_init.sql   # DB 스키마 (테이블·뷰·RLS)
 │   ├── migrations/0002_dutch_pay.sql # 더치페이 컬럼
 │   ├── migrations/0003_cancellation.sql # 결제 취소·환불 처리
+│   ├── migrations/0004_spending_plan.sql # 나눠모으기 생활비 계획·계좌·할 일
 │   └── seed.sql                   # 개발용 예시 데이터
 ├── vercel.json                    # 크론: 매일 08:00 KST
 ├── src/
@@ -74,7 +75,7 @@ npm test                     # 예산 계산 테스트
 npm run dev
 ```
 
-**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/` 의 SQL 을 번호 순서대로(0001 → 0002 → 0003) 실행하고,
+**DB 만들기:** Supabase 대시보드 → SQL Editor 에서 `supabase/migrations/` 의 SQL 을 번호 순서대로(0001 → 0002 → 0003 → 0004) 실행하고,
 원하면 `supabase/seed.sql` 로 예시 데이터를 넣습니다.
 
 ## 결제 알림 웹훅

@@ -3,7 +3,9 @@ import { formatKstDate, kstStartOfDay, kstStartOfMonth, toKstDate, type KstDate 
 import { demoData, isSupabaseConfigured } from "@/lib/dashboard";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
 import type { Budget } from "@/types/db";
-import { generateCoaching, isCoachConfigured } from "./coach";
+import { demoMoneyBoard, loadMoneyBoard } from "@/lib/plan-data";
+import { generateCoaching, generatePlanCoaching, isCoachConfigured } from "./coach";
+import { buildPlanBriefingMessage, fallbackPlanCoaching, planPromptData, type PlanBriefingInput } from "./plan-message";
 import { buildBriefingMessage, fallbackCoaching, type Coaching } from "./message";
 import { computeBriefingStats, type BriefingStats, type BriefingTx } from "./stats";
 import { isTelegramConfigured, sendTelegramMessage } from "./telegram";
@@ -90,6 +92,12 @@ export async function runMorningBriefing(opts: RunBriefingOptions = {}): Promise
     if (existing.data?.sent_at) return { status: "already-sent", reportDate, sentAt: existing.data.sent_at };
   }
 
+  // 나눠모으기 계획이 있으면 계획 기준 브리핑
+  const planBriefing = await buildPlanBriefing(today, demo, warnings);
+  if (planBriefing) {
+    return deliver({ ...planBriefing, reportDate, demo, dryRun: Boolean(opts.dryRun), warnings });
+  }
+
   const data = await loadData(today);
   if (!data) return { status: "no-budget", reportDate };
 
@@ -118,7 +126,31 @@ export async function runMorningBriefing(opts: RunBriefingOptions = {}): Promise
   }
 
   const message = buildBriefingMessage(stats, coaching);
-  if (opts.dryRun || demo) {
+  return deliver({
+    message,
+    coachedBy,
+    availableToday: stats.budget.dailyLimit,
+    remaining: stats.budget.remainingBudget,
+    spentYesterday: stats.yesterday.total,
+    reportDate,
+    demo,
+    dryRun: Boolean(opts.dryRun),
+    warnings,
+  });
+}
+
+interface Prepared {
+  message: string;
+  coachedBy: string;
+  availableToday: number;
+  remaining: number;
+  spentYesterday: number;
+}
+
+/** 저장 + 텔레그램 전송 */
+async function deliver(p: Prepared & { reportDate: string; demo: boolean; dryRun: boolean; warnings: string[] }): Promise<RunBriefingResult> {
+  const { message, coachedBy, reportDate, demo, warnings } = p;
+  if (p.dryRun || demo) {
     if (demo) warnings.push("데모 모드: Supabase 가 설정되지 않아 저장·전송하지 않았어요");
     return { status: "preview", reportDate, message, coachedBy, demo, warnings };
   }
@@ -127,9 +159,9 @@ export async function runMorningBriefing(opts: RunBriefingOptions = {}): Promise
   const saved = await db.from("daily_reports").upsert(
     {
       report_date: reportDate,
-      available_today: stats.budget.dailyLimit,
-      remaining_budget: stats.budget.remainingBudget,
-      spent_yesterday: stats.yesterday.total,
+      available_today: p.availableToday,
+      remaining_budget: p.remaining,
+      spent_yesterday: p.spentYesterday,
       coach_message: message,
       model: coachedBy,
       sent_at: null,
@@ -148,4 +180,65 @@ export async function runMorningBriefing(opts: RunBriefingOptions = {}): Promise
   if (marked.error) warnings.push(`전송은 됐지만 발송 기록 저장 실패: ${marked.error.message}`);
 
   return { status: "sent", reportDate, message, coachedBy, demo, warnings };
+}
+
+/** 나눠모으기 계획 브리핑 만들기 (계획이 없으면 null) */
+async function buildPlanBriefing(today: KstDate, demo: boolean, warnings: string[]): Promise<Prepared | null> {
+  const yStart = new Date(kstStartOfDay(today).getTime() - 86_400_000);
+  const yEnd = kstStartOfDay(today);
+
+  let board;
+  let yTxs: BriefingTx[];
+  if (demo) {
+    const recent = demoData(today).recent;
+    board = demoMoneyBoard(today, recent);
+    yTxs = recent.filter(
+      (t) => !t.cancelled_at && new Date(t.occurred_at) >= yStart && new Date(t.occurred_at) < yEnd,
+    );
+  } else {
+    board = await loadMoneyBoard(today, []);
+    if (!board.plan) return null;
+    const res = await getSupabaseAdmin()
+      .from("transactions")
+      .select("occurred_at, amount, my_share, merchant, category")
+      .eq("direction", "expense")
+      .eq("is_fixed", false)
+      .is("cancelled_at", null)
+      .gte("occurred_at", yStart.toISOString())
+      .lt("occurred_at", yEnd.toISOString());
+    if (res.error) throw new Error(`결제 내역 조회 실패: ${res.error.message}`);
+    yTxs = (res.data ?? []) as BriefingTx[];
+  }
+  if (!board.plan) return null;
+
+  const items = yTxs.map((t) => ({ merchant: t.merchant ?? "알 수 없음", amount: t.my_share ?? t.amount }));
+  const input: PlanBriefingInput = {
+    plan: board.plan,
+    yesterday: { total: items.reduce((s, i) => s + i.amount, 0), items },
+    todos: board.todos,
+  };
+
+  let coaching: Coaching = fallbackPlanCoaching(input);
+  let coachedBy = "fallback";
+  if (isCoachConfigured()) {
+    try {
+      const ai = await generatePlanCoaching(planPromptData(input));
+      coaching = ai.coaching;
+      coachedBy = ai.model;
+    } catch (error) {
+      console.error("[briefing] AI 코칭 실패, 기본 코칭 사용:", error);
+      warnings.push(`AI 코칭 실패: ${(error as Error).message}`);
+    }
+  } else {
+    warnings.push("ANTHROPIC_API_KEY 가 없어 기본 코칭을 사용했어요");
+  }
+
+  const plan = board.plan;
+  return {
+    message: buildPlanBriefingMessage(input, coaching),
+    coachedBy,
+    availableToday: plan.isSpendDay ? plan.envelopes.reduce((s, e) => s + (e.todayLimit ?? 0), 0) : 0,
+    remaining: plan.remainingTotal,
+    spentYesterday: input.yesterday.total,
+  };
 }

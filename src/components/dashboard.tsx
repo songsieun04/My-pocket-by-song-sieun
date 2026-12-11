@@ -1,5 +1,7 @@
 import type { DashboardData } from "@/lib/dashboard";
 import { kstDateLabel, relativeKstDay, relativeKstTime, won, wonCompact } from "@/lib/format";
+import { PlanSection } from "./plan-cards";
+import { EnvelopeSelect } from "./plan-controls";
 import { SplitButton } from "./split-sheet";
 import type { Category, Transaction } from "@/types/db";
 
@@ -54,13 +56,20 @@ export function Dashboard({ data }: { data: DashboardData }) {
     <div className="flex flex-col gap-4">
       <p className="px-1 text-sm text-zinc-500 dark:text-zinc-400">{kstDateLabel(data.today)}</p>
       {data.isDemo && <DemoBanner />}
-      {data.status === "ok" ? (
-        <>
-          <TodayCard data={data} />
-          <MonthCard data={data} />
-        </>
+      {data.board.plan ? (
+        <PlanSection board={data.board} today={data.today} isDemo={data.isDemo} />
       ) : (
-        <NoBudgetCard />
+        <>
+          {data.status === "ok" ? (
+            <>
+              <TodayCard data={data} />
+              <MonthCard data={data} />
+            </>
+          ) : (
+            <NoBudgetCard />
+          )}
+          <PlanSection board={data.board} today={data.today} isDemo={data.isDemo} />
+        </>
       )}
       <RecentTransactions items={data.recent} data={data} />
     </div>
@@ -144,9 +153,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 function NoBudgetCard() {
   return (
     <Card>
-      <h2 className="font-semibold">이번 달 예산이 아직 없어요</h2>
+      <h2 className="font-semibold">생활비 계획이 아직 없어요</h2>
       <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-        Supabase의 <code>budgets</code> 테이블에 이번 달(1일) 예산을 넣어주세요. 예산 설정 화면은 다음 단계에서 만들어요.
+        🤖 AI 비서에게 나눠모으기 화면이나 정산서를 보여주고 계획을 만들어 달라고 해 주세요.
       </p>
     </Card>
   );
@@ -158,6 +167,8 @@ const CATEGORY_ICON: Record<Category, string> = {
 };
 
 function RecentTransactions({ items, data }: { items: Transaction[]; data: DashboardData }) {
+  const { plan, envelopeOf } = data.board;
+  const envelopeOptions = plan?.envelopes.map((e) => ({ id: e.envelope.id, name: e.envelope.name, emoji: e.envelope.emoji })) ?? [];
   return (
     <Card>
       <h2 className="text-sm font-medium text-zinc-500 dark:text-zinc-400">최근 결제 내역</h2>
@@ -205,6 +216,15 @@ function RecentTransactions({ items, data }: { items: Transaction[]; data: Dashb
                     {tx.direction === "income" ? "+" : "−"}
                     {won(tx.amount)}
                   </span>
+                )}
+                {tx.id in envelopeOf && (
+                  <EnvelopeSelect
+                    transactionId={tx.id}
+                    current={envelopeOf[tx.id]}
+                    manual={tx.envelope_manual}
+                    envelopes={envelopeOptions}
+                    isDemo={data.isDemo}
+                  />
                 )}
                 {tx.direction === "expense" && !tx.cancelled_at && (
                   <SplitButton

@@ -50,6 +50,10 @@ export interface Transaction {
   /** 결제 취소·환불 처리된 시각 (null = 정상) — 취소된 결제는 지출에서 제외 */
   cancelled_at: string | null;
   cancel_raw_text: string | null;
+  /** 생활비 계획의 칸 (envelope_manual = true 일 때만 의미 있음) */
+  envelope_id: string | null;
+  /** true: 칸을 직접 골랐음 (envelope_id 가 null 이면 "칸에 안 셈") / false: 규칙으로 자동 분류 */
+  envelope_manual: boolean;
   created_at: string;
 }
 
@@ -62,5 +66,28 @@ export interface DailyReport {
   coach_message: string;
   model: string | null;
   sent_at: string | null;
+  created_at: string;
+}
+
+export type AccountKind = "spending" | "savings" | "locked" | "piggy" | "other";
+
+export interface Account {
+  id: string;
+  name: string;
+  institution: string | null;
+  balance: number;
+  kind: AccountKind;
+  note: string | null;
+  sort: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MoneyTodo {
+  id: string;
+  due_date: string | null;
+  title: string;
+  detail: string | null;
+  done_at: string | null;
   created_at: string;
 }

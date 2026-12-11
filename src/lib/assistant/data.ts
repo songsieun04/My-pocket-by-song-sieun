@@ -2,6 +2,8 @@ import "server-only";
 import { kstStartOfMonth, toKstDate } from "@/lib/budget";
 import { demoData, getDashboardData, isSupabaseConfigured } from "@/lib/dashboard";
 import { getSupabaseAdmin } from "@/lib/supabase/server";
+import { describePlan } from "@/lib/plan";
+import type { MoneyBoard } from "@/lib/plan-data";
 import type { ExistingTx } from "./import-plan";
 import type { AssistantTx, BudgetSnapshot } from "./summary";
 
@@ -12,6 +14,7 @@ export async function loadAssistantData(now: Date): Promise<{
   budget: BudgetSnapshot | null;
   transactions: AssistantTx[];
   isDemo: boolean;
+  moneyBoard: string | null;
 }> {
   const today = toKstDate(now);
   const dashboard = await getDashboardData(now);
@@ -32,8 +35,10 @@ export async function loadAssistantData(now: Date): Promise<{
         }
       : null;
 
+  const moneyBoard = describeMoneyBoard(dashboard.board);
+
   if (!isSupabaseConfigured()) {
-    return { budget, transactions: demoData(today).recent, isDemo: true };
+    return { budget, transactions: demoData(today).recent, isDemo: true, moneyBoard };
   }
 
   const m = today.month - 3; // 지난 두 달의 1일 (0 기준 월 계산)
@@ -45,7 +50,7 @@ export async function loadAssistantData(now: Date): Promise<{
     .order("occurred_at", { ascending: false })
     .limit(3000);
   if (res.error) throw new Error(`거래 조회 실패: ${res.error.message}`);
-  return { budget, transactions: (res.data ?? []) as AssistantTx[], isDemo: false };
+  return { budget, transactions: (res.data ?? []) as AssistantTx[], isDemo: false, moneyBoard };
 }
 
 /** 파일 가져오기 중복 확인용: 해당 기간의 기존 거래 */
@@ -69,4 +74,26 @@ export async function loadExistingForImport(fromIso: string, toIso: string): Pro
     .limit(5000);
   if (res.error) throw new Error(`기존 거래 조회 실패: ${res.error.message}`);
   return (res.data ?? []) as ExistingTx[];
+}
+
+const KIND_LABEL = { spending: "생활비", savings: "저축", locked: "사용 금지", piggy: "자투리 저축", other: "기타" } as const;
+
+/** AI 비서용: 계획·계좌·할 일 요약 (아무것도 없으면 null) */
+function describeMoneyBoard(board: MoneyBoard): string | null {
+  const won = (n: number) => `${new Intl.NumberFormat("ko-KR").format(n)}원`;
+  const parts: string[] = [];
+  if (board.plan) parts.push(describePlan(board.plan));
+  if (board.accounts.length) {
+    parts.push(
+      "## 계좌 현황 (직접 입력한 잔액)",
+      ...board.accounts.map(
+        (a) => `- ${a.institution ? `${a.institution} ` : ""}${a.name}: ${won(a.balance)} [${KIND_LABEL[a.kind]}]${a.note ? ` — ${a.note}` : ""}`,
+      ),
+    );
+  }
+  const open = board.todos.filter((t) => !t.done_at);
+  if (open.length) {
+    parts.push("## 할 일 (안 한 것)", ...open.map((t) => `- ${t.due_date ?? "날짜 없음"}: ${t.title}${t.detail ? ` (${t.detail})` : ""}`));
+  }
+  return parts.length ? parts.join("\n") : null;
 }
