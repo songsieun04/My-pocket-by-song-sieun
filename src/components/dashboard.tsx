@@ -1,5 +1,6 @@
 import type { DashboardData } from "@/lib/dashboard";
 import { kstDateLabel, relativeKstDay, relativeKstTime, won, wonCompact } from "@/lib/format";
+import { FileDrop } from "./file-drop";
 import { PlanSection } from "./plan-cards";
 import { EnvelopeSelect } from "./plan-controls";
 import { SplitButton } from "./split-sheet";
@@ -71,6 +72,7 @@ export function Dashboard({ data }: { data: DashboardData }) {
           <PlanSection board={data.board} today={data.today} isDemo={data.isDemo} />
         </>
       )}
+      <FileDrop />
       <RecentTransactions items={data.recent} data={data} />
     </div>
   );

@@ -9,7 +9,7 @@ import type { ImportPreview } from "@/lib/assistant/types";
 import { won } from "@/lib/format";
 
 type TextMsg = { id: string; role: "user" | "assistant"; text: string; streaming?: boolean; error?: boolean };
-type ImportMsg = {
+export type ImportMsg = {
   id: string;
   role: "import";
   fileName: string;
@@ -68,7 +68,7 @@ function RichText({ text }: { text: string }) {
 }
 
 /** 사진은 줄여서 JPG 로 (아이폰 HEIC 도 Safari 가 열 수 있으면 JPG 로 바뀜) */
-async function prepareFile(file: File): Promise<File> {
+export async function prepareFile(file: File): Promise<File> {
   const isImage = file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
   if (!isImage) {
     if (file.size > MAX_UPLOAD) throw new Error("파일이 너무 커요 (최대 4MB). 기간을 나눠서 올려 주세요");
@@ -95,7 +95,7 @@ async function prepareFile(file: File): Promise<File> {
   }
 }
 
-async function readError(res: Response): Promise<string> {
+export async function readError(res: Response): Promise<string> {
   if (res.redirected && res.url.includes("/login")) return "로그인이 풀렸어요. 새로고침 후 다시 로그인해 주세요";
   const j = (await res.json().catch(() => null)) as { error?: string } | null;
   return j?.error ?? `오류가 났어요 (${res.status})`;
@@ -405,7 +405,7 @@ function badgeText(it: PlannedItem): string {
   return it.reason ?? (it.action === "duplicate" ? "이미 있어요" : "건너뜀");
 }
 
-function ImportCard({
+export function ImportCard({
   m,
   onToggle,
   onSave,
