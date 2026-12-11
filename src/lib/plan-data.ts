@@ -46,12 +46,7 @@ export async function loadMoneyBoard(today: KstDate, recent: Transaction[]): Pro
   const [plansRes, accountsRes, todosRes] = await Promise.all([
     db.from("spending_plans").select("id, name, start_date, end_date, spend_dates, memo").order("start_date", { ascending: false }).limit(20),
     db.from("accounts").select("*").order("sort").order("created_at"),
-    db
-      .from("money_todos")
-      .select("*")
-      .or(`done_at.is.null,done_at.gte.${recentDone}`)
-      .order("due_date", { ascending: true, nullsFirst: false })
-      .limit(20),
+    db.from("money_todos").select("*").order("due_date", { ascending: true, nullsFirst: false }).limit(100),
   ]);
   for (const r of [plansRes, accountsRes, todosRes]) {
     if (r.error) throw new Error(`Supabase 조회 실패: ${r.error.message}`);
@@ -82,7 +77,8 @@ export async function loadMoneyBoard(today: KstDate, recent: Transaction[]): Pro
   return {
     plan,
     accounts: (accountsRes.data ?? []) as Account[],
-    todos: (todosRes.data ?? []) as MoneyTodo[],
+    // 안 한 일 + 최근 3일 안에 끝낸 일만
+    todos: ((todosRes.data ?? []) as MoneyTodo[]).filter((t) => !t.done_at || t.done_at >= recentDone).slice(0, 20),
     envelopeOf: envelopeMap(plan, recent),
   };
 }
