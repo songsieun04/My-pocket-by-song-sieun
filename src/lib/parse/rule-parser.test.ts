@@ -168,3 +168,65 @@ test("토스 걸음 수 알림은 거래 아님", () => {
   assert.equal(parseWithRules("토스\n0 걸음\n", "토스").isTransaction, false);
   assert.equal(parseWithRules("토스\n8,432 걸음\n오늘 포인트 받기", "토스").isTransaction, false);
 });
+
+// 토스 '소비' 화면 / 알림에서 실제로 본 형식 (2026-12-11·12 캡처)
+test("내 계좌 이체 (카카오뱅크 → 카카오뱅크)는 지출이 아니라 이체", () => {
+  const r = parseWithRules("내 계좌 이체\n카카오뱅크 → 카카오뱅크\n-12,100원");
+  assert.equal(r.direction, "transfer");
+  assert.equal(r.category, "이체");
+  assert.equal(r.amount, 12100);
+});
+
+test("다른 은행의 내 계좌로 옮긴 돈 (토스뱅크 → 카카오뱅크)도 이체", () => {
+  const r = parseWithRules("토스뱅크 → 카카오뱅크 4,002원");
+  assert.equal(r.direction, "transfer");
+});
+
+test("모으기 통장(택시비) → 토스뱅크 통장 은 '내 계좌 이체' 제목이 있으면 이체", () => {
+  const r = parseWithRules("내 계좌 이체\n택시비 → 토스뱅크 통장\n-1원");
+  assert.equal(r.direction, "transfer");
+});
+
+test("카카오페이 머니 → 카카오뱅크 는 내 돈 이동", () => {
+  const r = parseWithRules("카카오페이 송금\n카카오페이 머니 → 카카오뱅크\n-10,000원");
+  assert.equal(r.direction, "transfer");
+  assert.equal(r.isCancellation, false);
+});
+
+test("이체가 아닌 출금은 그대로 지출 (입출금통장 → 쿠팡)", () => {
+  const r = parseWithRules("카카오뱅크 출금 58,900원\n입출금통장(7393) → 쿠팡");
+  assert.equal(r.direction, "expense");
+  assert.equal(r.merchant, "쿠팡");
+});
+
+test("'쿠팡 | 취소' 는 쿠팡 결제 취소 (가맹점이 '취소'가 되면 안 됨)", () => {
+  const r = parseWithRules("쿠팡 | 취소\n39,110원");
+  assert.equal(r.isCancellation, true);
+  assert.equal(r.merchant, "쿠팡");
+});
+
+test("카드 상품 이름(후불교통)에 속지 않고 가맹점으로 분류", () => {
+  const r = parseWithRules("메가커피\n프렌즈 체크카드_MC_후불교통_춘식이페어\n-8,300원");
+  assert.equal(r.merchant, "메가커피");
+  assert.equal(r.category, "카페/간식");
+});
+
+test("자동 이자·이자 바로 받기는 수입", () => {
+  for (const text of ["자동 이자\n내 커피비\n+1원", "이자 바로 받기\n내 카카오뱅크 계좌\n+14원"]) {
+    const r = parseWithRules(text);
+    assert.equal(r.direction, "income", text);
+    assert.equal(r.merchant, "이자", text);
+  }
+});
+
+test("'+' 금액은 입금, '내 ○○' 줄은 가맹점이 아님", () => {
+  const r = parseWithRules("송*호\n내 카카오페이\n+10,000원");
+  assert.equal(r.direction, "income");
+  assert.equal(r.merchant, "송*호");
+});
+
+test("'이름(가게)' 로 보낸 돈은 가게 이름을 가맹점으로", () => {
+  const r = parseWithRules("정경미(신락원)\n내 카카오뱅크 계좌\n-12,000원");
+  assert.equal(r.direction, "expense");
+  assert.equal(r.merchant, "신락원");
+});

@@ -36,17 +36,32 @@ const OWN_ACCOUNT = /(입출금통장|세이프박스|저금통|비상금|모임
 /** "쿠팡 → 입출금통장(7393)" 같은 화살표 줄을 보내는 쪽/받는 쪽으로 나눔 */
 export function splitArrow(text: string): { from: string; to: string } | null {
   for (const line of text.split("\n")) {
-    const m = line.split(/\s*(?:→|->|⇒)\s*/);
-    if (m.length === 2 && m[0].trim() && m[1].trim()) return { from: m[0].trim(), to: m[1].trim() };
+    // 같은 줄에 붙은 금액("카카오뱅크 4,002원")은 계좌 이름이 아니라서 떼어냄
+    const m = line.split(/\s*(?:→|->|⇒)\s*/).map((p) => p.replace(/[+\-−]?\s*(\d{1,3}(?:,\d{3})+|\d+)\s*원/g, " ").trim());
+    if (m.length === 2 && m[0] && m[1]) return { from: m[0], to: m[1] };
   }
   return null;
 }
 
+/**
+ * 은행·페이 이름만 있는 계좌 표기: "카카오뱅크", "토스뱅크 통장", "카카오페이 머니".
+ * 토스 '내 계좌 이체' 내역은 "카카오뱅크 → 카카오뱅크" 처럼 양쪽에 은행 이름만 나옴.
+ */
+const BANK_ACCOUNT = /^(카카오뱅크|토스뱅크|토스|카카오페이|네이버페이|케이뱅크|국민은행|신한은행|우리은행|하나은행|농협|IBK기업은행)(\s*(머니|통장|계좌|입출금통장))?\s*(\(\d+\))?$/;
+
 export function isOwnAccount(name: string): boolean {
+  const n = name.trim();
   // 토스: "내 토스뱅크 통장" 처럼 '내 ' 로 시작하면 내 계좌
-  if (/^내\s/.test(name.trim())) return true;
-  return OWN_ACCOUNT.test(name) && name.replace(OWN_ACCOUNT, "").trim() === "";
+  if (/^내\s/.test(n)) return true;
+  if (BANK_ACCOUNT.test(n)) return true;
+  return OWN_ACCOUNT.test(n) && n.replace(OWN_ACCOUNT, "").trim() === "";
 }
+
+/** 토스 내역 제목 "내 계좌 이체" — 모으기 통장(택시비·저녁비 등) 이름은 글자만으로 알 수 없어서 제목으로 판단 */
+const OWN_TRANSFER_TITLE = /내\s*계좌\s*(간\s*)?이체/;
+
+/** "자동 이자", "이자 바로 받기", "이자 지급" — 이자율 안내 광고와 구분하려고 동작 낱말까지 봄 */
+const INTEREST = /자동\s*이자|이자\s*(바로\s*)?받기|이자\s*(지급|입금)/;
 
 /** "(광고)" 표시가 붙은 홍보 알림 — 금액이 있어도 거래가 아님 */
 export function isAdvertisement(text: string): boolean {
@@ -92,6 +107,8 @@ export function detectDirection(text: string): DirectionInfo {
   if (/취소|환불/.test(t)) {
     return { direction: "expense", isCancellation: true, counterparty: arrow ? arrow.from : null };
   }
+  if (OWN_TRANSFER_TITLE.test(text)) return { direction: "transfer", isCancellation: false, counterparty: arrow ? arrow.to : null };
+  if (INTEREST.test(text)) return { direction: "income", isCancellation: false, counterparty: "이자" };
   if (arrow) {
     const fromOwn = isOwnAccount(arrow.from);
     const toOwn = isOwnAccount(arrow.to);
@@ -100,7 +117,7 @@ export function detectDirection(text: string): DirectionInfo {
     // 내 통장 → 상대방: 가맹점인지 사람인지는 글자만으로 알 수 없어 지출로 봄 (AI 가 이체로 판단할 수 있음)
     return { direction: "expense", isCancellation: false, counterparty: arrow.to };
   }
-  if (/입금|받았|들어왔/.test(t)) return { direction: "income", isCancellation: false, counterparty: null };
+  if (/입금|받았|들어왔/.test(t) || /(^|\s)\+\s*\d[\d,]*\s*원/m.test(t)) return { direction: "income", isCancellation: false, counterparty: null };
   if (/이체|송금|보냈/.test(t) && !/결제|승인/.test(t)) return { direction: "transfer", isCancellation: false, counterparty: null };
   return { direction: "expense", isCancellation: false, counterparty: null };
 }
@@ -140,6 +157,7 @@ export function cleanMerchant(raw: string | null | undefined): string | null {
 /** 알림에서 금액·은행·키워드 등을 지우고 남는 부분을 가맹점으로 추정 */
 const NOISE = [
   NON_PAYMENT_AMOUNT,
+  /[+\-−]\s*(?=\d[\d,]*\s*원)/g, // "+10,000원", "-8,300원" 의 부호
   AMOUNT,
   /\[[^\]]*\]/g, // [토스뱅크]
   /\(\d{2,6}\)/g, // (1300)
@@ -151,13 +169,29 @@ const NOISE = [
   /[|·,:()]/g,
 ];
 
+/** 상태만 적힌 칸: "쿠팡 | 취소" 의 '취소' 는 가맹점이 아님 */
+const STATUS_ONLY = /^(결제\s*)?(취소|환불|승인|결제|완료|출금|입금)$/;
+
+/** 이름(가게): "정경미(신락원)" 은 가게 주인에게 계좌로 보낸 돈 → 가게 이름이 가맹점 */
+const PERSON_SHOP = /^[가-힣*]{2,4}\(([^()]{2,20})\)$/;
+
 export function guessMerchant(text: string, counterparty: string | null = null): string | null {
   if (counterparty) return cleanMerchant(counterparty);
-  // "… | 가맹점" 형식이면 마지막 '|' 뒤가 가맹점
+  // "… | 가맹점" 형식이면 마지막 '|' 뒤가 가맹점 (마지막 칸이 '취소' 같은 상태면 그 앞 칸)
   const pipeLine = text.split("\n").find((l) => l.includes("|"));
   if (pipeLine) {
-    const last = pipeLine.split("|").pop()!.trim();
-    if (last && extractAmounts(last).length === 0) return cleanMerchant(last);
+    const parts = pipeLine.split("|").map((p) => p.trim()).filter(Boolean);
+    while (parts.length > 1 && STATUS_ONLY.test(parts[parts.length - 1])) parts.pop();
+    const last = parts.pop();
+    if (last && extractAmounts(last).length === 0 && !STATUS_ONLY.test(last)) return cleanMerchant(last);
+  }
+  // 여러 줄이면: 내 계좌 줄("내 카카오뱅크 계좌"), 카드 상품 줄("프렌즈 체크카드_MC_후불교통…")은 가맹점이 아님
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.length > 1) {
+    const kept = lines.filter((l) => !/^내\s/.test(l) && !/카드_/.test(l));
+    const shop = kept.map((l) => PERSON_SHOP.exec(l)).find(Boolean);
+    if (shop) return cleanMerchant(shop[1]);
+    if (kept.length && kept.length < lines.length) text = kept.join("\n");
   }
   let s = text;
   for (const re of NOISE) s = s.replace(re, " ");
